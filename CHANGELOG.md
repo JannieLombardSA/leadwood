@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- Fixed: the panel widget was drawn zero pixels wide, so nothing showed on the
+  panel. It now gives Plasma its size explicitly and was tested on Plasma 6.6
+  (panel and desktop).
+
 ## 0.3.1
 
 - Panel widget: always shows the GPU Dashboard icon, so it can't be an empty gap

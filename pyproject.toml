@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gpu-dashboard"
-version = "0.3.1"
+version = "0.3.2"
 description = "See any NVIDIA, AMD or Intel graphics card's details, keep its driver up to date and show it on your panel, without the terminal"
 readme = "README.md"
 license = "GPL-3.0-or-later"

@@ -69,33 +69,56 @@ PlasmoidItem {
         onTriggered: runner.connectSource(root.readerCommand)
     }
 
+    // The icon and figures, used both on a panel and on the desktop.
     // The app's icon is always shown, so the widget can never be an
-    // invisible gap on the panel; the figures follow it once read.
+    // invisible gap; the figures follow it once they have been read.
+    component Figures: RowLayout {
+        spacing: Kirigami.Units.smallSpacing
+
+        Kirigami.Icon {
+            source: "gpu-dashboard"
+            fallback: "video-display"
+            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+        }
+
+        PlasmaComponents.Label {
+            text: root.shown
+            visible: root.shown !== ""
+            color: root.levelColour()
+        }
+    }
+
+    // Plasma sizes a widget from these Layout values, so they must be
+    // set explicitly; without them the widget is drawn zero pixels wide.
     compactRepresentation: MouseArea {
-        implicitWidth: row.implicitWidth + Kirigami.Units.smallSpacing * 2
-        implicitHeight: row.implicitHeight
+        readonly property int padding: Kirigami.Units.smallSpacing
+        implicitWidth: figures.implicitWidth + padding * 2
+        implicitHeight: figures.implicitHeight
         Layout.minimumWidth: implicitWidth
         Layout.preferredWidth: implicitWidth
+        Layout.minimumHeight: implicitHeight
         hoverEnabled: true
         onClicked: runner.connectSource(root.openerCommand)
 
-        RowLayout {
-            id: row
+        Figures {
+            id: figures
             anchors.centerIn: parent
-            spacing: Kirigami.Units.smallSpacing
+        }
+    }
 
-            Kirigami.Icon {
-                source: "gpu-dashboard"
-                fallback: "video-display"
-                Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                Layout.preferredHeight: Kirigami.Units.iconSizes.small
-            }
+    fullRepresentation: MouseArea {
+        implicitWidth: figures.implicitWidth
+        implicitHeight: figures.implicitHeight
+        Layout.minimumWidth: implicitWidth
+        Layout.minimumHeight: implicitHeight
+        Layout.preferredWidth: implicitWidth
+        Layout.preferredHeight: implicitHeight
+        onClicked: runner.connectSource(root.openerCommand)
 
-            PlasmaComponents.Label {
-                text: root.shown
-                visible: root.shown !== ""
-                color: root.levelColour()
-            }
+        Figures {
+            id: figures
+            anchors.centerIn: parent
         }
     }
 }
