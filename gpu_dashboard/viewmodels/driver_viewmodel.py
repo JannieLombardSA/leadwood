@@ -24,6 +24,8 @@ PKEXEC_REFUSED = (126, 127)
 # Which card makes each driver serves: the Driver page only shows a
 # section for drivers this computer's cards use.
 RELEVANT_VENDORS = {"nvidia": {"nvidia"}, "mesa": {"amd", "intel"}}
+# How many lines of a failed update's output go into the log.
+LOG_TAIL_LINES = 30
 TITLES = {"nvidia": "driver.title.nvidia", "mesa": "driver.title.mesa"}
 LOG = logging.getLogger(__name__)
 
@@ -80,6 +82,15 @@ class DriverViewModel(QObject):
         self._updater = ProcessRunner(self)
         self._updater.output.connect(self.logAppended)
         self._updater.finished.connect(self._on_update_finished)
+
+    @property
+    def kind(self):
+        """Say which driver this is.
+
+        Returns:
+        "nvidia" or "mesa".
+        """
+        return self._backend.kind
 
     @property
     def is_updating(self):
@@ -282,6 +293,10 @@ class DriverViewModel(QObject):
                 ("warning", "driver.busy", self._w.t(busy))))
             return
         if exit_code != 0:
+            # The end of the update's output usually says what failed.
+            LOG.error("%s driver update failed with code %s; last "
+                      "output:\n%s", self._backend.kind, exit_code,
+                      "\n".join(output.splitlines()[-LOG_TAIL_LINES:]))
             self._emit(self._make_state((
                 "critical", "driver.failed",
                 self._w.t("driver.failed_detail"))))

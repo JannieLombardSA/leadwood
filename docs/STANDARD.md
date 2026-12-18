@@ -61,6 +61,9 @@ def read_number(path, scale=1.0):
 
 - **MVVM layers.** Models never import Qt and are unit-tested without a display. Views
   hold no logic; they show ViewModel state and pass clicks back.
+- **Data in data files, not in code.** Words in `resources/lang/en-GB.json`, release notes in
+  `resources/lang/whats-new.en-GB.json`, the reportable areas in `resources/report/areas.json`,
+  colours and sizes in `resources/style/tokens.json`, the look in `resources/style/app.qss`.
 - **One place for each thing.** One words file (a translation is a copy of it), one style
   file with tokens, one theme service, one log set-up. A change is made once.
 - **Logging.** Daily log files in `~/.local/state/gpu-dashboard/logs`, kept 14 days.

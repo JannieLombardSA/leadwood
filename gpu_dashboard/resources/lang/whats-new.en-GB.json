@@ -1,0 +1,15 @@
+{
+  "_about": "Short release notes shown inside the app once after an update, newest version first. One entry per version: a list of short lines in plain words for people, not developers. Add the new version's entry before every release; a translation is a copy of this file with the same versions.",
+  "0.3.4": [
+    "Report a problem: point at the part of the app that isn't working, say what happened, and send it to the developer through GitHub.",
+    "If something goes wrong inside the app, it now tells you and offers to report it, instead of failing silently.",
+    "Settings and about: open the log folder, report a problem, and read these notes again.",
+    "These notes appear once after each update."
+  ],
+  "0.3.3": [
+    "Behind the scenes: the code is fully documented. Nothing changed in how the app works."
+  ],
+  "0.3.2": [
+    "The panel widget now shows on the KDE Plasma panel (it was invisible)."
+  ]
+}

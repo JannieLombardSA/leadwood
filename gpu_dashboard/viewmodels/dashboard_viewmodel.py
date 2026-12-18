@@ -130,6 +130,7 @@ class DashboardViewModel(QObject):
         self._selected = 0        # index of the card shown
         self._history = {}        # {slot: {figure: deque of values}}
         self._hybrid = ""         # hybrid-graphics mode, once known
+        self._cards_logged = False  # the cards found were logged
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
 
@@ -262,6 +263,12 @@ class DashboardViewModel(QObject):
             self.errorChanged.emit(self._w.t("error.read_cards"))
             return
         self.errorChanged.emit("")
+        if not self._cards_logged:
+            # Once per start: which cards were found, for the log.
+            self._cards_logged = True
+            LOG.info("Found %d graphics card(s): %s", len(result),
+                     "; ".join(f"{g.name} ({g.vendor}, {g.kernel_driver})"
+                               for g in result) or "none")
         self._gpus = result
         # If a card disappeared, don't point past the end of the list.
         self._selected = min(self._selected, max(0, len(result) - 1))

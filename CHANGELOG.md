@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.4
+
+- **Report a problem**: point at the part of the app that isn't working (or pick it from a
+  list), describe it, check exactly what is sent, and open a filled-in GitHub issue. Personal
+  folder names are removed. Sidebar button, Settings and about, or Ctrl+Shift+R.
+- **Errors are caught**: a fault in the app's own code no longer closes the app. It is logged
+  with the exact file, line and function, and a bar offers to report it with the error attached.
+- **Better logs**: every log line names the function and line it came from; background
+  errors keep their full trace; failed driver updates log the end of their output; the panel
+  widget has its own log. Settings and about → Open log folder.
+- **What's new**: a short release note shows once after each update.
+
 ## 0.3.3
 
 - Code documentation brought up to the coding standard: every function

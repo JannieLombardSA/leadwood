@@ -23,6 +23,7 @@ class Words:
         Arguments:
         language -- the file's name without .json, e.g. "en-GB"
         """
+        self._language = language
         path = LANG_DIR / (language + ".json")
         with open(path, encoding="utf-8") as handle:
             self._words = json.load(handle)
@@ -46,6 +47,29 @@ class Words:
             LOG.warning("Missing words key: %s", key)
             return key
         return text.format(**values) if values else text
+
+    def release_notes(self, version):
+        """Read the short release notes for one version.
+
+        They live in their own file next to the words file,
+        whats-new.<language>.json, so the notes can be written and
+        translated without touching the code.
+
+        Arguments:
+        version -- e.g. "0.3.4"
+
+        Returns:
+        The note lines, or an empty list when that version has none
+        (or the file is missing).
+        """
+        path = LANG_DIR / f"whats-new.{self._language}.json"
+        try:
+            with open(path, encoding="utf-8") as handle:
+                notes = json.load(handle)
+        except (OSError, ValueError):
+            LOG.warning("Release notes not readable: %s", path)
+            return []
+        return list(notes.get(version, []))
 
     def message(self, message):
         """Look up the words for a Message from a model.

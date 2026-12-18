@@ -1,7 +1,19 @@
 """VIEWMODEL helper: runs slow work (reading hardware, downloads) off the
 main thread so the window never freezes. Shared by all ViewModels."""
 
+import logging
+
 from PyQt6.QtCore import QObject, QRunnable, QThreadPool, pyqtSignal
+
+from ..models.app_update import UpdateError
+from ..services.error_log import ERRORS
+
+LOG = logging.getLogger(__name__)
+# Failures that are part of normal life, which the ViewModels explain
+# to the person themselves: no network, a file that can't be read, a
+# download refused by its checksum. They are logged as warnings. Any
+# other error is a fault in the app and is recorded as one.
+EXPECTED_FAILURES = (OSError, UpdateError)
 
 
 class _Signals(QObject):
@@ -38,7 +50,20 @@ class _Job(QRunnable):
         # crash the app.
         except Exception as error:
             result = error
+            self._log(error)
         self.signals.done.emit(result)
+
+    def _log(self, error):
+        """Write a background error to the log, with its full trace.
+
+        Arguments:
+        error -- the exception the work raised
+        """
+        name = getattr(self.work, "__qualname__", repr(self.work))
+        if isinstance(error, EXPECTED_FAILURES):
+            LOG.warning("%s failed: %s", name, error, exc_info=error)
+        else:
+            ERRORS.record(error, name)
 
 
 class Background:

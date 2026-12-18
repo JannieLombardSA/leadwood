@@ -9,14 +9,18 @@ from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QListWidget, QListWidgetItem, QMainWindow,
+    QPushButton,
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .pages import (
     DetailsPage, DriverPage, OverviewPage, ProgramsPage, SettingsPage,
 )
+from ..services.error_log import ERRORS
+from .area_picker import AreaPicker
+from .report_dialog import ReportDialog
 from .tray import TrayIcon
-from .widgets import Banner, Card, CardSelector, label, paragraph
+from .widgets import Banner, Card, CardSelector, label, mark_area, paragraph
 
 ICON_FILE = (Path(__file__).resolve().parent.parent / "resources"
              / "gpu-dashboard.svg")
@@ -34,6 +38,10 @@ NAV = (
 # Page positions, for the banners that jump to a page.
 DRIVER_PAGE = 3
 SETTINGS_PAGE = 4
+# Icons for the sidebar's "Report a problem" button, tried in order.
+REPORT_ICONS = ("tools-report-bug", "dialog-warning")
+# Opens "Report a problem" from anywhere in the window.
+REPORT_SHORTCUT = "Ctrl+Shift+R"
 CARD_PAGES = 3          # Overview, Details and Programs need a card
 
 
@@ -71,6 +79,9 @@ class MainWindow(QMainWindow):
         self._banners = {}        # {driver ViewModel: its banner text}
         # Question boxes open centred on this window.
         ui.dialogs.parent = self
+        # Made before the sidebar, whose button opens the report.
+        self.picker = AreaPicker(ui, self)
+        self.report = ReportDialog(ui, vms.report, self.picker)
         theme = ui.theme
         self.setWindowTitle(ui.words.t("app.name"))
         if ICON_FILE.exists():
@@ -112,7 +123,14 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(theme_icon(icons), w.t(key))
             item.setToolTip(w.t("nav.tooltip", name=w.t(key), keys=keys))
             self.nav.addItem(item)
+        mark_area(self.nav, "area.menu")
         layout.addWidget(self.nav, 1)
+        self.report_button = QPushButton(theme_icon(REPORT_ICONS),
+                                         w.t("report.button"))
+        self.report_button.setToolTip(w.t("report.button_tip",
+                                          keys=REPORT_SHORTCUT))
+        self.report_button.clicked.connect(self.report.open_report)
+        layout.addWidget(self.report_button)
         layout.addWidget(label(w.t("app.version",
                                    version=self._vms.updates.version),
                                "secondary"))
@@ -135,9 +153,10 @@ class MainWindow(QMainWindow):
         self.overview = OverviewPage(ui)
         self.details = DetailsPage(ui, self._vms.dashboard)
         self.programs = ProgramsPage(ui)
+        self.settings = SettingsPage(ui, self._vms)
         pages = (self.overview, self.details, self.programs,
                  DriverPage(ui, self._vms.drivers),
-                 SettingsPage(ui, self._vms))
+                 self.settings)
         for page in pages:
             self.stack.addWidget(page)
         self.empty = self._empty_page()
@@ -157,11 +176,14 @@ class MainWindow(QMainWindow):
         header.setContentsMargins(margin, 0, margin, 0)
         top = QHBoxLayout()
         self.title = label(ui.words.t("header.looking"), "pageTitle")
+        mark_area(self.title, "area.header")
         top.addWidget(self.title, 1)
         self.selector = CardSelector()
+        mark_area(self.selector, "area.header")
         top.addWidget(self.selector, 0, Qt.AlignmentFlag.AlignTop)
         header.addLayout(top)
         self.subtitle = label("", "secondary")
+        mark_area(self.subtitle, "area.header")
         header.addWidget(self.subtitle)
         self.badges = QHBoxLayout()
         self.badges.setSpacing(ui.theme.size("small_gap"))
@@ -184,8 +206,14 @@ class MainWindow(QMainWindow):
         self.driver_banner = Banner(ui, "banner.open_driver")
         self.app_banner = Banner(ui, "banner.whats_new")
         self.error_banner = Banner(ui, "banner.retry")
+        # Shown when the app catches a fault in its own code.
+        self.problem_banner = Banner(ui, "banner.report_it",
+                                     "glyph.warning")
+        # Shown once after an update, with the release notes.
+        self.whats_new_banner = Banner(ui, "banner.whats_new_notes")
         for banner in (self.driver_banner, self.app_banner,
-                       self.error_banner):
+                       self.error_banner, self.problem_banner,
+                       self.whats_new_banner):
             area.addWidget(banner)
         return area
 
@@ -201,6 +229,7 @@ class MainWindow(QMainWindow):
         margin = ui.theme.size("page_margin")
         layout.setContentsMargins(margin, 0, margin, margin)
         card = Card(ui)
+        mark_area(card, "area.header")
         card.body.addWidget(label(ui.words.t("empty.title"),
                                   "sectionTitle"))
         text = paragraph(ui, "secondary")
@@ -238,8 +267,44 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F5"), self, vms.dashboard.refresh_all)
         QShortcut(QKeySequence("Ctrl+Q"), self, self.quit)
         vms.dashboard.cardsRead.connect(vms.panel.take_cards)
+        vms.dashboard.cardsRead.connect(vms.report.take_cards)
+        QShortcut(QKeySequence(REPORT_SHORTCUT), self,
+                  self.report.open_report)
+        ERRORS.errorRecorded.connect(self._show_problem)
+        self.problem_banner.clicked.connect(
+            lambda: self.report.open_report(True))
+        self.whats_new_banner.clicked.connect(self.show_whats_new)
+        self.settings.reportRequested.connect(self.report.open_report)
+        self.settings.whatsNewRequested.connect(self.show_whats_new)
         vms.panel.trayChanged.connect(self._show_tray)
         vms.panel.readingChanged.connect(self.tray.show_reading)
+
+    def offer_whats_new(self):
+        """Show the "updated" banner once after an update."""
+        updates = self._vms.updates
+        if updates.whats_new_pending():
+            self.whats_new_banner.show_text(self._ui.words.t(
+                "whats_new.banner", version=updates.version))
+
+    def show_whats_new(self):
+        """Show this version's release notes, and don't offer them again."""
+        updates = self._vms.updates
+        w = self._ui.words
+        self.whats_new_banner.show_text("")
+        updates.mark_whats_new_seen()
+        lines = updates.whats_new_text() or w.t("whats_new.none")
+        self._ui.dialogs.inform(
+            w.t("whats_new.title", version=updates.version), lines)
+
+    def _show_problem(self, record):
+        """Tell the person a fault was caught, and offer to report it.
+
+        Arguments:
+        record -- the ErrorRecord (its area is named in the banner)
+        """
+        self.problem_banner.show_text(self._ui.words.t(
+            "problem.banner",
+            area=self._vms.report.area_name_for(record)))
 
     def _go(self, row):
         """Open a page.
@@ -289,6 +354,7 @@ class MainWindow(QMainWindow):
                 item.widget().deleteLater()
         for text in badges:
             badge = label(text, "pill")
+            mark_area(badge, "area.header")
             self.badges.addWidget(badge)
 
     def _driver_banner(self, driver, text):

@@ -32,6 +32,15 @@ class Dialogs:
                                       text)
         return answer == QMessageBox.StandardButton.Yes
 
+    def inform(self, title, text):
+        """Show a message with an OK button.
+
+        Arguments:
+        title -- the box's title, already in words
+        text -- the message, already in words
+        """
+        QMessageBox.information(self.parent, title, text)
+
     def warn(self, title_key, text_key):
         """Show a warning box.
 

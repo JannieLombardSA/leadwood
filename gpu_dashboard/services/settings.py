@@ -119,6 +119,36 @@ class Settings:
         self._store.setValue("panel_enabled", on)
 
     @property
+    def last_seen_version(self):
+        """Give the version whose release notes were last shown.
+
+        Returns:
+        The version, or '' when notes have never been shown.
+        """
+        return str(self._store.value("last_seen_version", ""))
+
+    @last_seen_version.setter
+    def last_seen_version(self, version):
+        """Remember that a version's release notes were shown.
+
+        Arguments:
+        version -- the version
+        """
+        self._store.setValue("last_seen_version", version)
+
+    @property
+    def is_new(self):
+        """Tell whether the app has never saved a setting on this computer.
+
+        Used to tell a fresh install (no release notes needed) from an
+        update of a copy that has been used before.
+
+        Returns:
+        True when the settings file holds nothing yet.
+        """
+        return not self._store.allKeys()
+
+    @property
     def panel_login(self):
         """Tell whether the tray icon starts at login.
 

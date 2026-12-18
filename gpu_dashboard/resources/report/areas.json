@@ -1,0 +1,27 @@
+{
+  "_about": "Parts of GPU Dashboard a problem can be reported on. 'areas' is the list shown to the person, in order; each key is also the words key of its name in resources/lang. 'modules' says which area an error in the code belongs to: the first entry whose module name starts the error's module wins, so more specific names come first.",
+  "areas": [
+    "area.menu", "area.header",
+    "area.tile.temp", "area.tile.util", "area.tile.memory",
+    "area.tile.power", "area.tile.clock", "area.tile.fan",
+    "area.performance", "area.details", "area.programs",
+    "area.driver.nvidia", "area.driver.mesa", "area.settings",
+    "area.panel", "area.app_update", "area.install", "area.other"
+  ],
+  "fallback": "area.other",
+  "modules": [
+    ["gpu_dashboard.models.driver_backends", "area.driver.nvidia"],
+    ["gpu_dashboard.viewmodels.driver_viewmodel", "area.driver.nvidia"],
+    ["gpu_dashboard.models.app_update", "area.app_update"],
+    ["gpu_dashboard.viewmodels.app_update_viewmodel", "area.app_update"],
+    ["gpu_dashboard.models.panel", "area.panel"],
+    ["gpu_dashboard.models.plasma_widget", "area.panel"],
+    ["gpu_dashboard.viewmodels.panel", "area.panel"],
+    ["gpu_dashboard.views.panel_card", "area.panel"],
+    ["gpu_dashboard.views.tray", "area.panel"],
+    ["gpu_dashboard.models.desktop_entry", "area.install"],
+    ["gpu_dashboard.views.pages", "area.settings"],
+    ["gpu_dashboard.models", "area.header"],
+    ["gpu_dashboard.viewmodels", "area.header"]
+  ]
+}

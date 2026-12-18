@@ -1,9 +1,12 @@
 """Start-up: build the Models, ViewModels and View and connect them."""
 
 import logging
+import os
+import platform
 import sys
 from dataclasses import dataclass
 
+from PyQt6.QtCore import QT_VERSION_STR
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
@@ -13,6 +16,7 @@ from .models.desktop_entry import MenuWords, refresh_entry
 from .models.driver_backends import pick_backends
 from .models.gpu import GpuService
 from .models.system import OsInfo
+from .services.error_log import ERRORS
 from .services.log import setup_logging
 from .services.settings import Settings
 from .services.single_instance import SingleInstance
@@ -23,6 +27,7 @@ from .viewmodels.context import AppContext
 from .viewmodels.dashboard_viewmodel import DashboardViewModel
 from .viewmodels.driver_viewmodel import DriverViewModel
 from .viewmodels.panel_viewmodel import PanelViewModel
+from .viewmodels.report_viewmodel import ReportViewModel
 from .views.main_window import ICON_FILE, MainWindow
 from .views.ui import Dialogs, UiContext
 
@@ -40,6 +45,7 @@ class ViewModels:
     drivers: list                   # [NVIDIA, Mesa] DriverViewModels
     updates: AppUpdateViewModel     # the app's own updates
     panel: PanelViewModel           # the panel widget setting
+    report: ReportViewModel         # "Report a problem"
 
 
 def build_view_models(context):
@@ -56,7 +62,8 @@ def build_view_models(context):
         [DriverViewModel(context, context.backends[kind])
          for kind in ("nvidia", "mesa")],
         AppUpdateViewModel(context),
-        PanelViewModel(context))
+        PanelViewModel(context),
+        ReportViewModel(context))
 
 
 def refresh_menu(words):
@@ -88,6 +95,9 @@ def main():
     The exit code for the system (0 is normal).
     """
     setup_logging()
+    # Catch every error from here on: logged with its exact place, and
+    # offered for a report, instead of closing the app.
+    ERRORS.install()
     app = QApplication(sys.argv)
     # Tells the desktop which menu entry this window belongs to.
     app.setDesktopFileName(APP_ID)
@@ -106,7 +116,10 @@ def main():
     theme = Theme()
     theme.apply(app)
     os_info = OsInfo.current()
-    LOG.info("Starting version %s on %s", __version__, os_info.name)
+    LOG.info("Starting version %s on %s (%s), Python %s, Qt %s",
+             __version__, os_info.name,
+             os.environ.get("XDG_CURRENT_DESKTOP", "unknown desktop"),
+             platform.python_version(), QT_VERSION_STR)
     context = AppContext(words, Settings(), os_info, GpuService(),
                          pick_backends(os_info))
     vms = build_view_models(context)
@@ -118,6 +131,7 @@ def main():
     # so the app can never run invisibly.
     if not (START_IN_TRAY in sys.argv and window.tray.isVisible()):
         window.show()
+    window.offer_whats_new()
     vms.dashboard.start()
     vms.updates.start()
     # Runs until the app quits: Qt waits for clicks, timers and

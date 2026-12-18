@@ -10,9 +10,17 @@ from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
 DAYS_KEPT = 14
-# Each line: time, level (INFO, WARNING, ERROR), the part of the app
-# that wrote it, and the message.
-LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+# The app writes its own file; the panel widget's reader (a separate
+# program that runs every few seconds) writes another, because two
+# programs sharing one daily file can lose lines when it is renamed at
+# midnight.
+APP_LOG_FILE = "gpu-dashboard.log"
+PANEL_LOG_FILE = "panel-widget.log"
+# Each line: time, level (INFO, WARNING, ERROR, CRITICAL), the part of
+# the app that wrote it with the function and line number, then the
+# message. The function and line say exactly where to look.
+LOG_FORMAT = ("%(asctime)s %(levelname)s %(name)s.%(funcName)s:"
+              "%(lineno)d: %(message)s")
 
 
 def log_dir():
@@ -27,13 +35,15 @@ def log_dir():
     return Path(state) / "gpu-dashboard" / "logs"
 
 
-def setup_logging(level=logging.INFO):
+def setup_logging(file_name=APP_LOG_FILE, level=logging.INFO):
     """Send log messages to a new file each day.
 
     If the log folder can't be made, messages go to the terminal
     instead: a missing log must never stop the app from starting.
 
     Arguments:
+    file_name -- APP_LOG_FILE for the app, PANEL_LOG_FILE for the
+                 panel widget's reader
     level -- the least important level to record
     """
     root = logging.getLogger()
@@ -44,7 +54,7 @@ def setup_logging(level=logging.INFO):
         handler = TimedRotatingFileHandler(
             # Starts a new file at midnight; old ones get the date
             # added to their name and are deleted after DAYS_KEPT.
-            folder / "gpu-dashboard.log", when="midnight",
+            folder / file_name, when="midnight",
             backupCount=DAYS_KEPT, encoding="utf-8")
     except OSError:
         handler = logging.StreamHandler()

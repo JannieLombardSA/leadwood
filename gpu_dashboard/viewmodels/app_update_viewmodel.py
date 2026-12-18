@@ -133,6 +133,47 @@ class AppUpdateViewModel(QObject):
                                                self._downloader),
             self._on_installed)
 
+    # ---- release notes ("What's new") --------------------------------
+
+    def whats_new_pending(self):
+        """Decide whether to show this version's release notes.
+
+        Shown once after an update. A fresh install marks them as seen
+        straight away: someone who just installed the app doesn't need
+        to be told what changed.
+
+        Returns:
+        True if the notes should be offered now.
+        """
+        settings = self._c.settings
+        if settings.last_seen_version == __version__:
+            return False
+        if settings.is_new or not self.whats_new_lines():
+            self.mark_whats_new_seen()
+            return False
+        return True
+
+    def whats_new_lines(self):
+        """Give this version's release notes.
+
+        Returns:
+        The note lines; empty when this version has none.
+        """
+        return self._w.release_notes(__version__)
+
+    def whats_new_text(self):
+        """Write the release notes as one text, one bullet per line.
+
+        Returns:
+        The text.
+        """
+        return "\n".join(self._w.t("whats_new.bullet", line=line)
+                         for line in self.whats_new_lines())
+
+    def mark_whats_new_seen(self):
+        """Remember that this version's notes were shown."""
+        self._c.settings.last_seen_version = __version__
+
     def restart_app(self):
         """Start the new version and close this one.
 

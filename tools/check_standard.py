@@ -31,6 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "gpu_dashboard"
 WORDS_FILE = PACKAGE / "resources" / "lang" / "en-GB.json"
+AREAS_FILE = PACKAGE / "resources" / "report" / "areas.json"
 # The coding guides' limits.
 MAX_LINE = 79
 MAX_PARAMS = 3
@@ -365,12 +366,27 @@ def check_words(trees):
                     and not node.value.endswith(FILE_ENDINGS)
                     and node.value.split(".")[0] in sections):
                 used.add(node.value)
+    used |= _area_keys()
     problems = [f"words key used but missing: {key}"
                 for key in sorted(used - set(words))]
     problems += [f"words key never used: {key}"
                  for key in sorted(set(words) - used)
                  if not key.startswith(DYNAMIC_PREFIXES)]
     return problems
+
+
+def _area_keys():
+    """Read the area keys from the report areas file.
+
+    They are words keys too, but they live in a data file rather than
+    in the code, so the words check would not see them otherwise.
+
+    Returns:
+    The set of area keys the file uses.
+    """
+    data = json.loads(AREAS_FILE.read_text(encoding="utf-8"))
+    keys = set(data["areas"]) | {data["fallback"]}
+    return keys | {area for _, area in data["modules"]}
 
 
 def run_checks():

@@ -13,6 +13,9 @@ from PyQt6.QtWidgets import (
     QSizePolicy, QToolTip, QVBoxLayout, QWidget,
 )
 
+# The property that names a part of the window for "Report a problem";
+# set with mark_area().
+AREA_PROPERTY = "report_area"
 # Qt progress bars count in whole steps; 1000 steps gives a smooth bar
 # for a 0-1 share.
 PROGRESS_STEPS = 1000
@@ -118,6 +121,18 @@ def link_label(ui):
     widget.setTextInteractionFlags(
         Qt.TextInteractionFlag.TextBrowserInteraction)
     return widget
+
+
+def mark_area(widget, key):
+    """Name a part of the window, so "point at it" can find it.
+
+    Arguments:
+    widget -- the part (a card, a page, a list ...); everything inside
+              it counts as the same part unless marked itself
+    key -- the area key, which is also the words key of its name,
+           e.g. "area.tile.temp"
+    """
+    widget.setProperty(AREA_PROPERTY, key)
 
 
 def repolish(widget):
@@ -479,6 +494,7 @@ class StatTile(Card):
         Arguments:
         tile -- the Tile
         """
+        mark_area(self, "area.tile." + tile.key)
         self.title.setText(tile.title)
         self.value.setText(tile.value)
         self.unit.setText(tile.unit)
@@ -506,19 +522,21 @@ class Banner(QFrame):
 
     clicked = pyqtSignal()
 
-    def __init__(self, ui, button_key):
+    def __init__(self, ui, button_key, glyph_key="glyph.banner"):
         """Build a hidden banner.
 
         Arguments:
         ui -- the UiContext
         button_key -- the words key of its button's text
+        glyph_key -- the words key of the symbol in front: an arrow for
+                     updates, "!" for problems
         """
         super().__init__()
         self.setObjectName("banner")
         row = QHBoxLayout(self)
         gap = ui.theme.size("small_gap")
         row.setContentsMargins(ui.theme.size("card_padding"), gap, gap, gap)
-        row.addWidget(label(ui.words.t("glyph.banner")))
+        row.addWidget(label(ui.words.t(glyph_key)))
         self.text = label()
         self.text.setWordWrap(True)
         row.addWidget(self.text, 1)

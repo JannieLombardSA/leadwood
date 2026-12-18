@@ -1,7 +1,7 @@
 """VIEW: the five pages in the sidebar. Each page only shows ViewModel
 state and passes clicks back; no hardware or driver logic lives here."""
 
-from PyQt6.QtCore import Qt, QTimer, QUrl
+from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QFormLayout, QGridLayout,
@@ -14,7 +14,8 @@ from .. import LACT_URL
 from ..services.settings import MAX_REFRESH, MIN_REFRESH
 from .panel_card import PanelCard
 from .widgets import (
-    Card, StatTile, StatusIcon, label, link_label, paragraph, value_label,
+    Card, StatTile, StatusIcon, label, link_label, mark_area, paragraph,
+    value_label,
 )
 
 TILE_COLUMNS = 3          # Overview tiles per row
@@ -169,6 +170,7 @@ class OverviewPage(QWidget):
             self.tiles.append(tile)
         layout.addLayout(grid)
         self.performance = Card(ui)
+        mark_area(self.performance, "area.performance")
         self.performance.body.addWidget(
             label(w.t("performance.title"), "sectionTitle"))
         self.performance_text = paragraph(ui)
@@ -231,6 +233,7 @@ class DetailsPage(QWidget):
         vm -- the DashboardViewModel (for the full report)
         """
         super().__init__()
+        mark_area(self, "area.details")
         self._ui = ui
         self._vm = vm
         layout = page_layout(ui, self)
@@ -310,6 +313,7 @@ class ProgramsPage(QWidget):
         ui -- the UiContext
         """
         super().__init__()
+        mark_area(self, "area.programs")
         w = ui.words
         layout = page_layout(ui, self)
         self.note = paragraph(ui, "secondary")
@@ -382,6 +386,7 @@ class DriverSection(QWidget):
         vm -- the DriverViewModel it shows
         """
         super().__init__()
+        mark_area(self, "area.driver." + vm.kind)
         self._ui = ui
         self._vm = vm
         layout = QVBoxLayout(self)
@@ -530,6 +535,11 @@ class DriverPage(QWidget):
 class SettingsPage(QWidget):
     """Settings, app updates and the About card."""
 
+    # Asked of the main window, which owns the report window and the
+    # release-notes box.
+    reportRequested = pyqtSignal()
+    whatsNewRequested = pyqtSignal()
+
     def __init__(self, ui, vms):
         """Build the page.
 
@@ -541,18 +551,26 @@ class SettingsPage(QWidget):
         super().__init__()
         self._ui = ui
         self._updates = vms.updates
+        self._report = vms.report
         updates = vms.updates
         content = QWidget()
         layout = page_layout(ui, content)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrolling(content))
-        layout.addWidget(self._settings_card(vms.dashboard))
+        settings = self._settings_card(vms.dashboard)
+        mark_area(settings, "area.settings")
+        layout.addWidget(settings)
         self.panel_card = PanelCard(ui, vms.panel)
+        mark_area(self.panel_card, "area.panel")
         vms.panel.cardsChanged.connect(self.panel_card.show_cards)
         layout.addWidget(self.panel_card)
-        layout.addWidget(self._updates_card())
-        layout.addWidget(self._about_card())
+        updates_card = self._updates_card()
+        mark_area(updates_card, "area.app_update")
+        layout.addWidget(updates_card)
+        about = self._about_card()
+        mark_area(about, "area.settings")
+        layout.addWidget(about)
         layout.addStretch()
         updates.stateChanged.connect(self.show_state)
 
@@ -668,7 +686,30 @@ class SettingsPage(QWidget):
         lines.append(w.t("about.trademarks"))
         text.setText("<br>".join(lines))
         card.body.addWidget(text)
+        card.body.addLayout(self._help_buttons())
         return card
+
+    def _help_buttons(self):
+        """Build the About card's buttons: report a problem, release
+        notes, and the log folder.
+
+        Returns:
+        Their layout.
+        """
+        w = self._ui.words
+        row = QHBoxLayout()
+        row.addStretch()
+        logs = QPushButton(w.t("about.open_logs"))
+        logs.setToolTip(w.t("about.open_logs_tip"))
+        logs.clicked.connect(lambda: QDesktopServices.openUrl(
+            QUrl.fromLocalFile(str(self._report.log_folder()))))
+        notes = QPushButton(w.t("about.whats_new"))
+        notes.clicked.connect(self.whatsNewRequested)
+        report = QPushButton(w.t("report.button"))
+        report.clicked.connect(self.reportRequested)
+        for button in (logs, notes, report):
+            row.addWidget(button)
+        return row
 
     def _install(self):
         """Ask first (naming the exact download), then install."""

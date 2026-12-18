@@ -40,6 +40,23 @@ show (temperature, load, memory, power, clock, fan) and for which card.
 - *Other desktops* (Linux Mint Cinnamon, GNOME, Xfce): an icon in the system tray; point
   at it to see the figures. It can start when you log in.
 
+**Report a problem**: click **Report a problem** (bottom left, or Ctrl+Shift+R). Point at the
+part of the app that isn't working (or choose it from a list), say what happened, and check
+exactly what will be sent. Your browser then opens a filled-in issue on this project's GitHub
+page; you sign in and click Submit. Nothing is sent before that, and your user name and home
+folder are removed from the report.
+
+**When something goes wrong**: if the app hits a fault in its own code, it doesn't close or
+fail silently. A bar says what part was affected and offers **Report it**, with the error and
+the exact file and line already attached.
+
+**Logs**: everything the app does is written to daily log files in
+`~/.local/state/gpu-dashboard/logs` (kept for two weeks), each line with the time, the part of the
+app and the exact function and line. **Settings and about → Open log folder** opens them.
+
+**What's new**: after an update the app shows a short note of what changed, once. It can be
+read again under **Settings and about**.
+
 **App updates**: the app checks GitHub for new versions of itself and installs them in
 place. No password needed, and the download is checksum-verified first.
 
@@ -100,6 +117,8 @@ gpu_dashboard/
 ├── views/                   widgets only: show ViewModel state, forward clicks
 ├── resources/
 │   ├── lang/en-GB.json        every word the app shows (one file)
+│   ├── lang/whats-new.en-GB.json  the short release notes shown after an update
+│   ├── report/areas.json      the parts of the app a problem can be reported on
 │   ├── style/                 tokens.json + app.qss (every colour and size, one place)
 │   └── plasmoid/              the KDE Plasma panel widget (QML)
 ├── panel_cli.py             prints one reading for the Plasma widget (no Qt, starts fast)
@@ -119,7 +138,9 @@ python3 -m gpu_dashboard         # run from the source folder
 
 ### Publishing a new version
 
-1. Change `__version__` in `gpu_dashboard/__init__.py` and add a [CHANGELOG](CHANGELOG.md) entry.
+1. Change `__version__` in `gpu_dashboard/__init__.py`, add a [CHANGELOG](CHANGELOG.md) entry, and
+   add the version's short notes for people to `gpu_dashboard/resources/lang/whats-new.en-GB.json`
+   (a test refuses a release without them).
 2. Commit and push to `main`.
 
 The workflow checks the standard, runs the tests, builds `gpu-dashboard-<version>.tar.gz`
