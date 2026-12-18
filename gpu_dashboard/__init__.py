@@ -6,7 +6,7 @@ Licensed under the GNU General Public License v3.0 or later (see LICENSE).
 Not affiliated with or endorsed by NVIDIA Corporation.
 """
 
-__version__ = "0.2.2"
+__version__ = "0.2.3"
 APP_NAME = "GPU Dashboard for NVIDIA"
 APP_ID = "gpu-dashboard"
 

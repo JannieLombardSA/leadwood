@@ -20,6 +20,18 @@ from .theme import Colours
 from .widgets import Card, StatTile, StatusIcon, label
 
 
+def make_form() -> QFormLayout:
+    """A two-column form whose values always use the full width. Some styles (KDE's
+    Breeze) otherwise keep each value at the size of its first text, which hides
+    longer values that arrive later."""
+    form = QFormLayout()
+    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+    form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.DontWrapRows)
+    form.setHorizontalSpacing(18)
+    form.setVerticalSpacing(6)
+    return form
+
+
 def scrolling(content: QWidget) -> QScrollArea:
     area = QScrollArea()
     area.setWidgetResizable(True)
@@ -108,11 +120,10 @@ class DetailsPage(QWidget):
         for i, group in enumerate(state.details):
             card = Card()
             card.body.addWidget(label(group.title, "sectionTitle"))
-            form = QFormLayout()
-            form.setHorizontalSpacing(18)
+            form = make_form()
             labels = {}
             for name, _ in group.rows:
-                value = label(selectable=True, wrap=True)
+                value = label(selectable=True, wrap=True, expand=True)
                 form.addRow(label(name, "secondary"), value)
                 labels[name] = value
             card.body.addLayout(form)
@@ -202,8 +213,7 @@ class DriverPage(QWidget):
 
         details = Card()
         details.body.addWidget(label("Details", "sectionTitle"))
-        self.form = QFormLayout()
-        self.form.setHorizontalSpacing(18)
+        self.form = make_form()
         self._rows: dict[str, object] = {}
         details.body.addLayout(self.form)
         layout.addWidget(details)
@@ -257,7 +267,7 @@ class DriverPage(QWidget):
             self.log_toggle.setChecked(True)
         for name, value in state.rows:
             if name not in self._rows:
-                widget = label(selectable=True, wrap=True)
+                widget = label(selectable=True, wrap=True, expand=True)
                 self.form.addRow(label(name, "secondary"), widget)
                 self._rows[name] = widget
             self._rows[name].setText(value)

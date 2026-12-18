@@ -14,8 +14,10 @@ from .theme import Colours
 
 
 def label(text: str = "", name: str | None = None, wrap: bool = False,
-          selectable: bool = False) -> QLabel:
+          selectable: bool = False, expand: bool = False) -> QLabel:
     widget = QLabel(text)
+    if expand:      # form values: take the full width so long text is never cut off
+        widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
     if name:
         widget.setObjectName(name)
     widget.setWordWrap(wrap)

@@ -230,7 +230,8 @@ class UbuntuBackend(_AptMixin, DriverBackend):
         elif current.newer_available:
             msg = "A newer release of your driver is available. Click “Update driver”."
         else:
-            msg = "You're up to date."
+            msg = (f"You're up to date. {current.package} {current.version} is the newest "
+                   "driver Ubuntu offers for your card.")
         return CheckResult(msg, recommended)
 
     def update_script(self, current):

@@ -39,6 +39,7 @@ class DriverViewModel(QObject):
         self._driver = InstalledDriver()
         self._recommended = ""
         self._source: PackageSource | None = None
+        self._up_to_date = False
         self._secure_boot = "…"
         self._has_cards = False
         self._updating = False
@@ -128,10 +129,11 @@ class DriverViewModel(QObject):
             return
         check = self._backend.interpret_check(result, self._driver)
         self._recommended = check.recommended or self._recommended
+        self._up_to_date = "up to date" in check.message.lower()
         can_update = self._can_update()
         if not self._backend.can_update:
             level, title = "info", "Updates not supported here yet"
-        elif "up to date" in check.message.lower():
+        elif self._up_to_date:
             level, title = "good", "Your driver is up to date"
         elif can_update:
             level = "warning"
@@ -162,6 +164,7 @@ class DriverViewModel(QObject):
                                    "Don't restart until you've read it.", rows, self._can_update()))
             return
         self.bannerChanged.emit("")
+        self._up_to_date = True
         self._emit(DriverState("good", "Driver updated – restart to use it",
                                "The new driver starts working after a restart.", rows, False))
         self._background.run(self._backend.installed, self._on_installed_after_update)
@@ -198,6 +201,7 @@ class DriverViewModel(QObject):
 
     def _can_update(self) -> bool:
         return (self._backend.can_update and self._has_cards and not self._updating
+                and not self._up_to_date
                 and self._backend.update_script(self._driver) is not None)
 
     def _rows(self) -> tuple[tuple[str, str], ...]:

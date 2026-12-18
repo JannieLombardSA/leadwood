@@ -250,7 +250,7 @@ _KINDS = {"G": "Graphics", "C": "Compute", "C+G": "Graphics + compute"}
 
 def parse_smi_summary(text: str) -> tuple[str, dict[int, list[GpuProcess]]]:
     """From plain `nvidia-smi` output, get the CUDA version and programs per GPU index."""
-    cuda = re.search(r"CUDA Version:\s*([\d.]+)", text)
+    cuda = re.search(r"CUDA(?: Driver)? Version\s*:\s*([\d.]+)", text)
     processes: dict[int, list[GpuProcess]] = {}
     in_processes = False
     for line in text.splitlines():

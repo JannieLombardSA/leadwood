@@ -162,8 +162,8 @@ class BackendTests(unittest.TestCase):
     def test_ubuntu_up_to_date(self):
         backend = db.UbuntuBackend(FakeRunner({}))
         current = db.InstalledDriver("nvidia-driver-595-open", "595.1", "595.1")
-        self.assertEqual(backend.interpret_check(CommandResult(0, UBUNTU_DRIVERS), current).message,
-                         "You're up to date.")
+        self.assertTrue(backend.interpret_check(CommandResult(0, UBUNTU_DRIVERS), current)
+                        .message.startswith("You're up to date."))
 
     def test_apt_candidate(self):
         self.assertEqual(db.parse_apt_candidate("  Candidate: 595.71.05-0ubuntu1"), "595.71.05-0ubuntu1")
