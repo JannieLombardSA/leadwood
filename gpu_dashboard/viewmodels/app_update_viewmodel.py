@@ -47,6 +47,16 @@ class AppUpdateViewModel(QObject):
 
     version = __version__
     project_url = PROJECT_URL
+    releases_url = f"{PROJECT_URL}/releases" if PROJECT_URL else ""
+
+    def install_confirmation(self) -> str:
+        r = self._release
+        if r is None:
+            return ""
+        return (f"GPU Dashboard {r.version} will be downloaded from the project's official "
+                f"GitHub releases:\n\n{r.tarball_url}\n\n"
+                "Its SHA-256 checksum is checked against the SHA256SUMS file published with "
+                "the same release before anything is changed. No password is needed.\n\nContinue?")
 
     @property
     def auto_check(self) -> bool:

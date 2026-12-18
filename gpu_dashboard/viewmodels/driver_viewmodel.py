@@ -180,6 +180,7 @@ class DriverViewModel(QObject):
         return (
             ("System", self._os.name),
             ("Update method", self._backend.label),
+            ("Drivers are downloaded from", self._backend.source),
             ("Secure Boot", self._secure_boot),
             ("Installed", f"{d.package}  ({d.version})" if d.is_installed else "No NVIDIA driver package"),
             ("Newest release of it", d.available_version or "–"),

@@ -305,6 +305,14 @@ class SettingsPage(QWidget):
         text.addWidget(self.app_message)
         self.notes = label(name="secondary", wrap=True, selectable=True)
         text.addWidget(self.notes)
+        source = updates.releases_url
+        self.source = label(
+            f'Updates come only from <a href="{source}">{source}</a> and are checked '
+            "against a published SHA-256 checksum before they're installed."
+            if source else "App updates are switched off in this copy.", "secondary", wrap=True)
+        self.source.setOpenExternalLinks(True)
+        self.source.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        text.addWidget(self.source)
         row.addLayout(text, 1)
         app.body.addLayout(row)
         self.app_progress = QProgressBar()
@@ -326,10 +334,15 @@ class SettingsPage(QWidget):
 
         about = Card()
         about.body.addWidget(label("About", "sectionTitle"))
-        about.body.addWidget(label(
-            f"GPU Dashboard for NVIDIA {updates.version}\n"
-            "Free and open-source software, licensed under the GNU GPL v3 or later.\n"
-            "Not affiliated with or endorsed by NVIDIA Corporation.", wrap=True, selectable=True))
+        about_text = label(
+            f"GPU Dashboard for NVIDIA {updates.version}<br>"
+            "Free and open-source software, licensed under the GNU GPL v3 or later.<br>"
+            + (f'Source code and downloads: <a href="{updates.project_url}">{updates.project_url}</a><br>'
+               if updates.project_url else "")
+            + "Not affiliated with or endorsed by NVIDIA Corporation.", wrap=True)
+        about_text.setOpenExternalLinks(True)
+        about_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        about.body.addWidget(about_text)
         layout.addWidget(about)
         layout.addStretch()
 
@@ -345,9 +358,8 @@ class SettingsPage(QWidget):
         self.install_button.hide()
 
     def _install(self):
-        if self._confirm("Update GPU Dashboard?",
-                         "The new version is downloaded from GitHub, checked, and installed. "
-                         "No password is needed. Continue?"):
+        question = self.updates.install_confirmation()
+        if question and self._confirm("Update GPU Dashboard?", question):
             self.updates.install()
 
     def show_state(self, state: AppUpdateState):

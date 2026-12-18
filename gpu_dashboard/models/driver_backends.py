@@ -43,6 +43,7 @@ class CheckResult:
 
 class DriverBackend(ABC):
     label = "Unknown"                 # shown in the window, e.g. "Ubuntu (ubuntu-drivers)"
+    source = "–"                      # where the driver packages are downloaded from
     can_update = True
 
     def __init__(self, runner: Callable[[list[str]], CommandResult] = run):
@@ -124,6 +125,7 @@ class _AptMixin:
 class UbuntuBackend(_AptMixin, DriverBackend):
     """Ubuntu, Kubuntu, Linux Mint, Pop!_OS, Zorin… – anything with ubuntu-drivers."""
     label = "Ubuntu family (ubuntu-drivers)"
+    source = "Your distribution's official Ubuntu package archive (the servers in your Software Sources)"
 
     @classmethod
     def matches(cls, os_info):
@@ -164,6 +166,7 @@ class UbuntuBackend(_AptMixin, DriverBackend):
 class DebianBackend(_AptMixin, DriverBackend):
     """Debian with the nvidia-driver package from non-free."""
     label = "Debian (apt)"
+    source = "Debian's official non-free repository (the servers in /etc/apt/sources.list)"
 
     @classmethod
     def matches(cls, os_info):
@@ -197,6 +200,7 @@ def parse_dnf_check_update(text: str, package: str) -> str:
 class FedoraBackend(DriverBackend):
     """Fedora with RPM Fusion's akmod-nvidia."""
     label = "Fedora (RPM Fusion)"
+    source = "RPM Fusion's nonfree repository (rpmfusion.org)"
 
     def __init__(self, runner=run, secure_boot: Callable[[], str] | None = None):
         super().__init__(runner)
@@ -257,6 +261,7 @@ class FedoraBackend(DriverBackend):
 class ArchBackend(DriverBackend):
     """Arch, EndeavourOS, Manjaro… Arch only supports updating the whole system."""
     label = "Arch family (pacman)"
+    source = "Your distribution's official repositories (the mirrors in /etc/pacman.d/mirrorlist)"
 
     @classmethod
     def matches(cls, os_info):

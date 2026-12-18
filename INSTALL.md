@@ -33,11 +33,20 @@ cd ~/Downloads/gpu-dashboard-*
 sh install.sh
 ```
 
+## Only download from here
+
+The only official source of GPU Dashboard is
+**<https://github.com/JannieLombardSA/gpu-dashboard>**. Its releases page is also the only
+place the app's built-in updater downloads from. If you got the app anywhere else, delete
+it and download it again from here.
+
 ## Updating
 
 You don't need to download again. When a new version comes out, a yellow bar
 appears at the top of the app. Click **See what's new** → **Install update**,
 then let it restart. No password needed.
+
+The update is downloaded only from this project's [GitHub releases](https://github.com/JannieLombardSA/gpu-dashboard/releases), and the app checks its SHA-256 checksum before installing. The exact download address is shown before you confirm.
 
 (You can switch off the start-up check under **Settings & about**.)
 

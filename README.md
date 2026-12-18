@@ -38,14 +38,31 @@ Works in light and dark themes and follows your desktop's look.
 
 ![Driver page](docs/driver-dark.png)
 
+## Where downloads come from
+
+GPU Dashboard downloads two kinds of things. Both come only from these places:
+
+| What | Where it comes from | How it's checked |
+|---|---|---|
+| **The app itself** and its updates | This repository's GitHub releases only: <https://github.com/JannieLombardSA/gpu-dashboard/releases> | Each release ships a `SHA256SUMS` file. The app refuses an update whose checksum doesn't match, and changes nothing. |
+| **NVIDIA drivers** | Your Linux distribution's own official repositories, using its own package manager (see the table below). Never nvidia.com or any third-party site. | Your package manager's normal signature checks (apt, dnf or pacman). |
+
+The app shows these sources on screen as well: the **Driver** page lists where drivers are
+downloaded from, and **Settings & about** shows the exact GitHub address, including in
+the "Update GPU Dashboard?" question before anything is downloaded.
+
+Releases are built automatically by the GitHub workflow in
+[`.github/workflows/release.yml`](.github/workflows/release.yml) from the code you can see
+in this repository, so anyone can check what went into them.
+
 ## Supported distributions
 
-| Distribution | How the driver is updated | Notes |
+| Distribution | How the driver is updated (and where it's downloaded from) | Notes |
 |---|---|---|
-| Ubuntu, Kubuntu, Mint, Pop!_OS, Zorin… | `ubuntu-drivers install` | Installs the driver Ubuntu recommends for your card. Ubuntu's drivers are pre-signed, so they work with Secure Boot on. |
-| Debian | `apt-get install --only-upgrade nvidia-driver` | Upgrades the driver you already have (needs `non-free`). |
-| Fedora | RPM Fusion: `dnf upgrade akmod-nvidia…` then `akmods --force` | Waits for the kernel module to build before saying it's safe to restart. With Secure Boot on you need the akmods key enrolled ([RPM Fusion guide](https://rpmfusion.org/Howto/Secure%20Boot)). |
-| Arch, EndeavourOS, Manjaro | `pacman -Syu` | Arch only supports full upgrades, so this updates everything. |
+| Ubuntu, Kubuntu, Mint, Pop!_OS, Zorin… | `ubuntu-drivers install`, from the official Ubuntu archive | Installs the driver Ubuntu recommends for your card. Ubuntu's drivers are pre-signed, so they work with Secure Boot on. |
+| Debian | `apt-get install --only-upgrade nvidia-driver`, from Debian's official non-free repository | Upgrades the driver you already have (needs `non-free`). |
+| Fedora | `dnf upgrade akmod-nvidia…` then `akmods --force`, from RPM Fusion (rpmfusion.org) | Waits for the kernel module to build before saying it's safe to restart. With Secure Boot on you need the akmods key enrolled ([RPM Fusion guide](https://rpmfusion.org/Howto/Secure%20Boot)). |
+| Arch, EndeavourOS, Manjaro | `pacman -Syu`, from your distribution's official repositories | Arch only supports full upgrades, so this updates everything. |
 | Others | – | Monitoring works; driver updates are left to your system. Pull requests welcome. |
 
 Drivers always come from your distribution's own repositories, never NVIDIA's `.run`
