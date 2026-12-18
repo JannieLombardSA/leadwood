@@ -1,46 +1,102 @@
 #!/bin/sh
-# One-time installer for GPU Dashboard for NVIDIA.
-# Installs the few system packages it needs and adds it to your application menu.
-# Nothing is installed system-wide apart from those packages.
+# GPU Dashboard for NVIDIA – installer.
+#
+# Double-click this file in your file manager and choose "Run" / "Execute",
+# or run it in a terminal:  sh install.sh
+# It installs two small system packages if they're missing (your desktop asks
+# for your password), copies the app into your home folder and adds it to
+# your application menu. Running it again updates or repairs the install.
 set -e
 cd "$(dirname "$0")"
 
 APP_DIR="$HOME/.local/share/gpu-dashboard"
 DESKTOP_DIR="$HOME/.local/share/applications"
+ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
+TITLE="GPU Dashboard installer"
 
-echo "Installing what GPU Dashboard needs (you may be asked for your password)..."
-if command -v apt-get >/dev/null 2>&1; then
-    PKGS="python3-pyqt6 pciutils"
-    # ubuntu-drivers only exists on Ubuntu and its family
-    if grep -qiE '^(ID|ID_LIKE)=.*ubuntu' /etc/os-release; then
-        PKGS="$PKGS ubuntu-drivers-common"
+# Show a message in a window if we can, and in the terminal as well.
+say() {
+    echo "$1"
+    if command -v kdialog >/dev/null 2>&1; then kdialog --title "$TITLE" --msgbox "$1" 2>/dev/null || true
+    elif command -v zenity >/dev/null 2>&1; then zenity --info --title="$TITLE" --text="$1" 2>/dev/null || true
     fi
-    sudo apt-get install -y $PKGS
-elif command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y python3-pyqt6 pciutils
-elif command -v pacman >/dev/null 2>&1; then
-    sudo pacman -S --needed --noconfirm python-pyqt6 pciutils
-else
-    echo "Couldn't recognise your package manager."
-    echo "Install PyQt6 for Python 3 and pciutils yourself, then run this again."
+}
+fail() {
+    echo "ERROR: $1"
+    if command -v kdialog >/dev/null 2>&1; then kdialog --title "$TITLE" --error "$1" 2>/dev/null || true
+    elif command -v zenity >/dev/null 2>&1; then zenity --error --title="$TITLE" --text="$1" 2>/dev/null || true
+    fi
     exit 1
+}
+ask() {
+    if command -v kdialog >/dev/null 2>&1; then kdialog --title "$TITLE" --yesno "$1" 2>/dev/null
+    elif command -v zenity >/dev/null 2>&1; then zenity --question --title="$TITLE" --text="$1" 2>/dev/null
+    else return 1
+    fi
+}
+
+[ -f gpu_dashboard/__main__.py ] || fail "Run this from inside the unzipped gpu-dashboard folder."
+command -v python3 >/dev/null 2>&1 || fail "Python 3 is missing. Install it with your system's software centre first."
+
+# ---- 1. System packages (only if something is missing) ----
+NEED=""
+python3 -c "import PyQt6.QtWidgets" >/dev/null 2>&1 || NEED="pyqt"
+command -v lspci >/dev/null 2>&1 || NEED="$NEED pciutils"
+IS_UBUNTU=no
+grep -qiE '^(ID|ID_LIKE)=.*ubuntu' /etc/os-release 2>/dev/null && IS_UBUNTU=yes
+if [ "$IS_UBUNTU" = yes ] && ! command -v ubuntu-drivers >/dev/null 2>&1; then
+    NEED="$NEED ubuntu-drivers"
 fi
 
-rm -rf "$APP_DIR"
-mkdir -p "$APP_DIR" "$DESKTOP_DIR"
+if [ -n "$NEED" ]; then
+    if command -v apt-get >/dev/null 2>&1; then
+        PKGS="python3-pyqt6 pciutils"
+        [ "$IS_UBUNTU" = yes ] && PKGS="$PKGS ubuntu-drivers-common"
+        CMD="apt-get install -y $PKGS"
+    elif command -v dnf >/dev/null 2>&1; then
+        CMD="dnf install -y python3-pyqt6 pciutils"
+    elif command -v pacman >/dev/null 2>&1; then
+        CMD="pacman -S --needed --noconfirm python-pyqt6 pciutils"
+    else
+        fail "Couldn't recognise your package manager. Install PyQt6 for Python 3 and pciutils, then run this again."
+    fi
+    echo "Installing: $CMD"
+    if [ -t 0 ]; then
+        sudo sh -c "$CMD" || fail "Installing the required packages failed."
+    else
+        # Started by double-click: pkexec shows the desktop's password window.
+        pkexec sh -c "$CMD" || fail "Installing the required packages failed or was cancelled."
+    fi
+fi
+
+# ---- 2. The app itself (in your home folder, no password needed) ----
+mkdir -p "$APP_DIR" "$DESKTOP_DIR" "$ICON_DIR"
+rm -rf "$APP_DIR/gpu_dashboard"
 cp -r gpu_dashboard "$APP_DIR/"
+find "$APP_DIR" -name __pycache__ -prune -exec rm -rf {} +
+touch "$APP_DIR/.gpu-dashboard-install"      # lets the app update itself later
+cp gpu_dashboard/resources/gpu-dashboard.svg "$ICON_DIR/gpu-dashboard.svg"
 
 cat > "$DESKTOP_DIR/gpu-dashboard.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=GPU Dashboard for NVIDIA
-Comment=See your NVIDIA card's details and update its driver
+GenericName=Graphics card monitor
+Comment=See your NVIDIA card's temperature, load and details, and update its driver
 Exec=env PYTHONPATH=$APP_DIR python3 -m gpu_dashboard
-Icon=preferences-desktop-display
+Icon=gpu-dashboard
 Terminal=false
-Categories=System;Settings;HardwareSettings;
-Keywords=nvidia;gpu;graphics;driver;
+Categories=System;Monitor;HardwareSettings;
+Keywords=nvidia;gpu;graphics;driver;temperature;
+StartupWMClass=gpu-dashboard
 EOF
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 
-echo ""
-echo "Done. Open your application menu and search for: GPU Dashboard"
+echo "Installed to $APP_DIR"
+if ask "GPU Dashboard is installed. You'll find it in your application menu.
+
+Open it now?"; then
+    env PYTHONPATH="$APP_DIR" python3 -m gpu_dashboard >/dev/null 2>&1 &
+elif ! command -v kdialog >/dev/null 2>&1 && ! command -v zenity >/dev/null 2>&1; then
+    echo "Done. Search your application menu for: GPU Dashboard"
+fi

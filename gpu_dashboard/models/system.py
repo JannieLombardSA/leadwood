@@ -72,3 +72,8 @@ def secure_boot_state() -> str:
     except OSError:
         return "unknown"
     return "enabled" if data and data[-1] == 1 else "disabled"
+
+
+def prime_mode(runner=run) -> str:
+    """Hybrid-graphics mode on Ubuntu-family laptops: 'on-demand', 'nvidia', 'intel' or ''."""
+    return runner(["prime-select", "query"]).stdout.strip()

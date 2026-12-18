@@ -1,0 +1,49 @@
+# Publishing a new version:
+#   1. Change __version__ in gpu_dashboard/__init__.py (e.g. "0.3.0")
+#   2. Commit and push to main
+# This workflow then runs the tests, builds the download and its checksum,
+# and publishes a GitHub release. Installed copies of the app see it and
+# offer the update.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: ["gpu_dashboard/__init__.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run tests
+        run: python3 -m unittest -v
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+?)\"", open("gpu_dashboard/__init__.py").read()).group(1))')
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if this version is already released
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.version.outputs.value }}" > /dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and publish
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sh tools/make_release.sh
+          gh release create "v${{ steps.version.outputs.value }}" dist/* \
+            --title "GPU Dashboard ${{ steps.version.outputs.value }}" --generate-notes
