@@ -1,7 +1,7 @@
 # Publishing a new version:
 #   1. Change __version__ in gpu_dashboard/__init__.py (e.g. "0.3.0")
 #   2. Commit and push to main
-# This workflow then runs the tests, builds the download and its checksum,
+# This workflow then checks the coding standard, runs the tests, builds the download and its checksum,
 # and publishes a GitHub release. Installed copies of the app see it and
 # offer the update.
 name: Release
@@ -20,6 +20,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install the code checker
+        run: python3 -m pip install pycodestyle
+
+      - name: Check the coding standard
+        run: python3 tools/check_standard.py
 
       - name: Run tests
         run: python3 -m unittest -v

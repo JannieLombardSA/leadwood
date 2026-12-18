@@ -1,13 +1,14 @@
-# GPU Dashboard for NVIDIA
+# GPU Dashboard
 
-A free, open-source Linux app that shows how your NVIDIA graphics card is doing and keeps
-its driver up to date. It's a bit like the NVIDIA app on Windows, but for Linux, and you
-never need the terminal.
+A free, open-source Linux app that shows how your graphics card is doing and keeps its
+driver up to date. It works with **NVIDIA, AMD and Intel** graphics and finds your cards by
+itself, including laptops with two graphics chips. It can also show the figures you choose
+on your panel. You never need the terminal.
 
 ![Overview](docs/overview-light.png)
 
-> Not affiliated with or endorsed by NVIDIA Corporation. "NVIDIA" and "GeForce" are
-> trademarks of NVIDIA Corporation, used here only to say which hardware the app supports.
+> Not affiliated with or endorsed by NVIDIA, AMD or Intel. Their names are trademarks of
+> their owners, used here only to say which hardware the app supports.
 
 ## ➜ [How to install](INSTALL.md)
 
@@ -15,120 +16,123 @@ Download, unpack, double-click `install.sh`. Full step-by-step guide: **[INSTALL
 
 ## What you get
 
-**Overview** – live tiles with 3-minute history graphs (hover for exact values):
-temperature with a Normal / Warm / Hot / Throttling indicator based on your card's own
-slow-down limit, GPU load, video memory, power draw, graphics clock and fan. A plain-English
-line tells you if anything is holding the GPU back (heat, power limit, idle).
+**Overview**: live tiles with 3-minute history graphs (hover for exact values) for
+temperature (with a Normal / Warm / Hot / Critical word, not just a colour), GPU load,
+video memory, power draw, graphics clock and fan. A tile the card can't report says why.
+A plain-English line says if anything is holding the GPU back.
 
-**Details** – everything the driver reports: VBIOS, compute capability, PCIe link,
-temperature limits, memory, all clocks, power limits, video encoder/decoder load, CUDA
-version, hybrid-graphics mode. **Copy full report** puts it all on the clipboard for
-forum posts.
+**Details**: everything the driver reports, grouped, with **Copy full report** for forum posts.
 
-**Programs** – which programs are using the NVIDIA GPU and how much video memory each takes.
+**Programs**: which programs use the graphics card and how much memory each takes (NVIDIA).
 
-**Driver** – checks for a newer driver when the app starts and updates it with one click
-(your desktop's normal password window, progress shown, restart offered at the end).
+**Driver**: one section per driver your computer uses.
 
-**App updates** – the app checks GitHub for new versions of itself and installs them
-in place. No password needed, and the download is checksum-verified before anything
-changes.
+- *NVIDIA*: checks for a newer driver at start and updates it with one click.
+- *AMD and Intel*: the driver is built into Linux itself (the kernel) and the graphics
+  libraries come from **Mesa**. The app shows your Mesa and kernel versions and updates
+  Mesa with one click, from your distribution's own repositories.
+
+**Panel widget**: switch it on under **Settings and about** and choose which figures to
+show (temperature, load, memory, power, clock, fan) and for which card.
+
+- *KDE Plasma* (Kubuntu, CachyOS KDE): a small widget on your panel shows the figures as
+  text, for example `46 °C · 37 %`. Click it to open the app.
+- *Other desktops* (Linux Mint Cinnamon, GNOME, Xfce): an icon in the system tray; point
+  at it to see the figures. It can start when you log in.
+
+**App updates**: the app checks GitHub for new versions of itself and installs them in
+place. No password needed, and the download is checksum-verified first.
+
+**Overclocking and fan curves** are deliberately left out. The app points you to
+[LACT](https://github.com/ilya-zlobintsev/LACT), a free tool that does this well for
+NVIDIA, AMD and Intel.
 
 Works in light and dark themes and follows your desktop's look.
 
-![Driver page](docs/driver-dark.png)
+![Panel widget settings](docs/settings-light.png)
 
 ## Where downloads come from
-
-GPU Dashboard downloads two kinds of things. Both come only from these places:
 
 | What | Where it comes from | How it's checked |
 |---|---|---|
 | **The app itself** and its updates | This repository's GitHub releases only: <https://github.com/JannieLombardSA/gpu-dashboard/releases> | Each release ships a `SHA256SUMS` file. The app refuses an update whose checksum doesn't match, and changes nothing. |
-| **NVIDIA drivers** | Made by NVIDIA, packaged and signed by your Linux distribution, and downloaded from your distribution's own official repositories with its own package manager (see the table below). Never nvidia.com's `.run` installer or a random website. | Your package manager's normal signature checks (apt, dnf or pacman). |
+| **NVIDIA drivers** and **Mesa** (AMD and Intel) | Packaged and signed by your Linux distribution, downloaded from its own official repositories with its own package manager. Never nvidia.com's `.run` installer or a website. | Your package manager's normal signature checks (apt, dnf or pacman). |
 
-The app shows the real sources on screen, looked up on your own computer rather than
-just described:
+The Driver page looks the sources up on your own computer and shows who made the driver,
+who packaged and signed it, the exact server it comes from and a **Source check** that
+warns you about anything unofficial (such as a PPA you added). The same details are
+repeated before anything is downloaded, and the update log shows every file's address.
 
-- **Driver page** shows who made the driver (NVIDIA), who packaged and signed it
-  (e.g. Ubuntu (Canonical), Debian, RPM Fusion, Arch Linux), the exact server it will be
-  downloaded from (e.g. `http://za.archive.ubuntu.com/ubuntu  (resolute-updates/restricted)`),
-  the package name, and a **Source check** line.
-- **The Source check warns you** if the driver would come from somewhere other than your
-  distribution's official archive. Examples are a third-party PPA you added, or a server
-  that isn't one of the archive's own addresses.
-- **"Update the NVIDIA driver?"** repeats all of this before anything is downloaded.
-- **The update log** (Show details) shows every file as it's downloaded, with its full address.
-- **Settings & about** shows the exact GitHub address app updates come from, and the
-  "Update GPU Dashboard?" question shows the exact download link.
-
-Releases are built automatically by the GitHub workflow in
-[`.github/workflows/release.yml`](.github/workflows/release.yml) from the code you can see
-in this repository, so anyone can check what went into them.
+Releases are built by the GitHub workflow in
+[`.github/workflows/release.yml`](.github/workflows/release.yml) from the code in this
+repository, so anyone can check what went into them.
 
 ## Supported distributions
 
-| Distribution | How the driver is updated (and where it's downloaded from) | Notes |
+| Distribution | NVIDIA driver | Mesa (AMD and Intel) |
 |---|---|---|
-| Ubuntu, Kubuntu, Mint, Pop!_OS, Zorin… | `ubuntu-drivers install`, from the official Ubuntu archive | Installs the driver Ubuntu recommends for your card. Ubuntu's drivers are pre-signed, so they work with Secure Boot on. |
-| Debian | `apt-get install --only-upgrade nvidia-driver`, from Debian's official non-free repository | Upgrades the driver you already have (needs `non-free`). |
-| Fedora | `dnf upgrade akmod-nvidia…` then `akmods --force`, from RPM Fusion (rpmfusion.org) | Waits for the kernel module to build before saying it's safe to restart. With Secure Boot on you need the akmods key enrolled ([RPM Fusion guide](https://rpmfusion.org/Howto/Secure%20Boot)). |
-| Arch, EndeavourOS, Manjaro | `pacman -Syu`, from your distribution's official repositories | Arch only supports full upgrades, so this updates everything. |
-| Others | – | Monitoring works; driver updates are left to your system. Pull requests welcome. |
-
-Drivers always come from your distribution's own repositories, never NVIDIA's `.run`
-installer. Mixing the two is a common way to break a system.
+| Ubuntu, Kubuntu, **Linux Mint**, Pop!_OS, Zorin | `ubuntu-drivers install` (Ubuntu or Mint archive; pre-signed for Secure Boot) | `apt-get install --only-upgrade` of the installed Mesa packages |
+| Debian, LMDE | `apt-get install --only-upgrade nvidia-driver` (needs `non-free`) | same as above |
+| Fedora | `dnf upgrade akmod-nvidia…` then `akmods --force` (RPM Fusion) | `dnf upgrade mesa-*` |
+| Arch, **CachyOS**, EndeavourOS, Manjaro | `pacman -Syu` (full upgrade, as Arch requires) | `pacman -Syu` |
+| Others | Monitoring works; updates are left to your system. | same |
 
 ## Privacy
 
 The app reads your hardware locally. The only network request is the optional start-up
 check for a new app version (to api.github.com). It sends nothing about you or your
-computer. Switch it off under **Settings & about**.
+computer. Switch it off under **Settings and about**.
 
 ## How the code is organised (MVVM)
 
 ```
 gpu_dashboard/
-├── models/                  plain Python, no Qt – unit-tested
-│   ├── system.py              commands, /etc/os-release, Secure Boot, hybrid mode
-│   ├── gpu.py                 NVIDIA cards: lspci, nvidia-smi (fields auto-detected), /sys
-│   ├── driver_backends.py     one class per distro: how to check and update the driver
-│   └── app_update.py          GitHub releases: check, download, verify, swap in
-├── services/
-│   ├── process_runner.py      long commands in the background (QProcess)
-│   └── settings.py            remembers choices (QSettings)
-├── viewmodels/
-│   ├── dashboard_viewmodel.py tiles, history, details, programs → display-ready text
-│   ├── driver_viewmodel.py    driver state and the update flow
-│   ├── app_update_viewmodel.py
-│   └── jobs.py                runs slow work off the UI thread
+├── models/                  plain Python, no Qt, unit-tested
+│   ├── system.py              commands, /etc/os-release, Secure Boot, hybrid mode, Mesa version
+│   ├── gpu.py, gpu_types.py   finds every card (lspci) and reads it
+│   ├── vendors/               nvidia.py (nvidia-smi), amd.py and intel.py (/sys)
+│   ├── driver_backends.py     one class per distro and driver: check, source, update
+│   ├── app_update.py          GitHub releases: check, download, verify, swap in
+│   ├── panel.py               panel choices, start-at-login, launch commands
+│   └── plasma_widget.py       installs and adds the KDE Plasma widget
+├── services/                words file, theme, settings, log, single instance, process runner
+├── viewmodels/              display-ready state; no widgets
 ├── views/                   widgets only: show ViewModel state, forward clicks
-│   ├── main_window.py, pages.py, widgets.py (graph, tiles), theme.py
+├── resources/
+│   ├── lang/en-GB.json        every word the app shows (one file)
+│   ├── style/                 tokens.json + app.qss (every colour and size, one place)
+│   └── plasmoid/              the KDE Plasma panel widget (QML)
+├── panel_cli.py             prints one reading for the Plasma widget (no Qt, starts fast)
 └── __main__.py              builds Models → ViewModels → View
 ```
 
-Views never touch hardware or run commands. ViewModels never touch widgets.
-**Adding a distro** = one `DriverBackend` subclass in `driver_backends.py`, added to `BACKENDS`.
-
-`nvidia-smi` supports different fields on different driver versions, and asking for an
-unknown one fails the whole query. So the app first asks `nvidia-smi --help-query-gpu`
-what's supported and requests only those fields.
+How the code meets the project's coding and interface standards is in
+[docs/STANDARD.md](docs/STANDARD.md).
 
 ## Development
 
 ```sh
-python3 -m unittest          # tests (no GPU or Qt needed)
-python3 -m gpu_dashboard     # run from the source folder
+python3 -m unittest              # tests (no graphics card or display needed)
+python3 tools/check_standard.py  # the coding-standard check (needs pycodestyle)
+python3 -m gpu_dashboard         # run from the source folder
 ```
 
 ### Publishing a new version
 
-1. Change `__version__` in `gpu_dashboard/__init__.py`.
+1. Change `__version__` in `gpu_dashboard/__init__.py` and add a [CHANGELOG](CHANGELOG.md) entry.
 2. Commit and push to `main`.
 
-The GitHub workflow runs the tests, builds `gpu-dashboard-<version>.tar.gz` and
-`SHA256SUMS`, and publishes the release. Installed copies offer the update the next
-time they start.
+The workflow checks the standard, runs the tests, builds `gpu-dashboard-<version>.tar.gz`
+and `SHA256SUMS`, and publishes the release. Installed copies offer the update next time
+they start.
+
+## Similar projects
+
+- [LACT](https://github.com/ilya-zlobintsev/LACT): overclocking, fan curves and power
+  limits for NVIDIA, AMD and Intel.
+- [nvtop](https://github.com/Syllo/nvtop): a terminal monitor for many GPU makes.
+- KDE's **System Monitor** and Mint's **Driver Manager** cover parts of this too. GPU
+  Dashboard puts monitoring, driver updates and a panel widget in one place for all three makes.
 
 ## Licence
 

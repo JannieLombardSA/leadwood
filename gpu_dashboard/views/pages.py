@@ -1,38 +1,52 @@
-"""VIEW – the five pages in the sidebar. Each page only displays ViewModel state
-and forwards clicks."""
-
-from __future__ import annotations
+"""VIEW: the five pages in the sidebar. Each page only shows ViewModel
+state and passes clicks back; no hardware or driver logic lives here."""
 
 from PyQt6.QtCore import Qt, QTimer, QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QFormLayout, QGridLayout, QHBoxLayout,
-    QHeaderView, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QCheckBox, QFormLayout, QGridLayout,
+    QHBoxLayout, QHeaderView, QPlainTextEdit, QProgressBar, QPushButton,
+    QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QWidget,
 )
 
-from ..viewmodels.app_update_viewmodel import AppUpdateState, AppUpdateViewModel
-from ..viewmodels.dashboard_viewmodel import (
-    HISTORY_SECONDS, DashboardState, DashboardViewModel,
+from .. import LACT_URL
+from ..services.settings import MAX_REFRESH, MIN_REFRESH
+from .panel_card import PanelCard
+from .widgets import (
+    Card, StatTile, StatusIcon, label, link_label, paragraph, value_label,
 )
-from ..viewmodels.driver_viewmodel import DriverState, DriverViewModel
-from .theme import Colours
-from .widgets import Card, StatTile, StatusIcon, label
+
+TILE_COLUMNS = 3
+DETAIL_COLUMNS = 2
+COPIED_MS = 2000
+NUMBER_COLUMNS = (2, 3)
+LOG_LINES = 5000
 
 
-def make_form() -> QFormLayout:
-    """A two-column form whose values always use the full width. Some styles (KDE's
-    Breeze) otherwise keep each value at the size of its first text, which hides
-    longer values that arrive later."""
+def make_form(ui):
+    """Return a two-column form whose values use the full width."""
     form = QFormLayout()
-    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+    form.setFieldGrowthPolicy(
+        QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
     form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.DontWrapRows)
-    form.setHorizontalSpacing(18)
-    form.setVerticalSpacing(6)
+    form.setHorizontalSpacing(ui.theme.size("gap"))
+    form.setVerticalSpacing(ui.theme.size("small_gap"))
     return form
 
 
-def scrolling(content: QWidget) -> QScrollArea:
+def page_layout(ui, widget):
+    """Return the standard page layout for `widget`."""
+    layout = QVBoxLayout(widget)
+    margin = ui.theme.size("page_margin")
+    layout.setContentsMargins(margin, ui.theme.size("small_gap"),
+                              margin, margin)
+    layout.setSpacing(ui.theme.size("gap"))
+    return layout
+
+
+def scrolling(content):
+    """Return `content` inside a frameless scroll area."""
     area = QScrollArea()
     area.setWidgetResizable(True)
     area.setFrameShape(QScrollArea.Shape.NoFrame)
@@ -40,346 +54,477 @@ def scrolling(content: QWidget) -> QScrollArea:
     return area
 
 
-def page_layout(widget: QWidget) -> QVBoxLayout:
-    layout = QVBoxLayout(widget)
-    layout.setContentsMargins(24, 8, 24, 24)
-    layout.setSpacing(14)
-    return layout
+def add_left(layout, widgets):
+    """Add `widgets` to `layout`, kept to the left, not centred."""
+    for widget in widgets:
+        layout.addWidget(widget, 0, Qt.AlignmentFlag.AlignLeft)
 
 
-# ---------------------------------------------------------------- overview ---
+def thin_progress():
+    """Return a hidden, moving progress bar for work of unknown length."""
+    bar = QProgressBar()
+    bar.setObjectName("thin")
+    bar.setTextVisible(False)
+    bar.setRange(0, 0)
+    bar.hide()
+    return bar
+
+
+class FormRows:
+    """Keeps a form's value labels so updates don't rebuild the form."""
+
+    def __init__(self, form):
+        """Fill `form` as rows arrive."""
+        self._form = form
+        self._values = {}
+
+    def show(self, rows):
+        """Show (label, value) rows, adding new labels as needed."""
+        for name, value in rows:
+            if name not in self._values:
+                widget = value_label()
+                self._form.addRow(label(name, "secondary"), widget)
+                self._values[name] = widget
+            self._values[name].setText(value)
+
+
+# ---------------------------------------------------------- Overview ---
 
 class OverviewPage(QWidget):
-    def __init__(self, vm: DashboardViewModel, colours: Colours):
+    """Six live tiles, the performance line and the overclocking tip."""
+
+    def __init__(self, ui):
+        """Build the page."""
         super().__init__()
-        self.vm = vm
-        layout = page_layout(self)
+        w = ui.words
+        layout = page_layout(ui, self)
         grid = QGridLayout()
-        grid.setSpacing(14)
+        grid.setSpacing(ui.theme.size("gap"))
         self.tiles = []
-        for i in range(6):
-            tile = StatTile(colours)
-            grid.addWidget(tile, i // 3, i % 3)
+        for index in range(6):
+            tile = StatTile(ui)
+            grid.addWidget(tile, index // TILE_COLUMNS,
+                           index % TILE_COLUMNS)
             self.tiles.append(tile)
         layout.addLayout(grid)
-
-        self.note_card = Card()
-        self.note = label(wrap=True)
-        self.note_card.body.addWidget(label("Performance", "sectionTitle"))
-        self.note_card.body.addWidget(self.note)
-        layout.addWidget(self.note_card)
+        self.performance = Card(ui)
+        self.performance.body.addWidget(
+            label(w.t("performance.title"), "sectionTitle"))
+        self.performance_text = paragraph(ui)
+        self.performance.body.addWidget(self.performance_text)
+        layout.addWidget(self.performance)
+        layout.addWidget(self._overclocking_card(ui))
         layout.addStretch()
 
-    def show_state(self, state: DashboardState):
-        seconds = self.vm.refresh_seconds
-        capacity = HISTORY_SECONDS // seconds
-        for tile_widget, tile in zip(self.tiles, state.tiles):
-            tile_widget.show_tile(tile, seconds, capacity)
-        self.note.setText(state.performance_note or
-                          "Start a game or a GPU program to see whether anything holds the GPU back.")
-        self.note_card.setVisible(state.live)
+    @staticmethod
+    def _overclocking_card(ui):
+        """Return the card that sends overclockers to LACT."""
+        w = ui.words
+        card = Card(ui)
+        card.body.addWidget(label(w.t("lact.title"), "sectionTitle"))
+        text = paragraph(ui, "secondary")
+        text.setText(w.t("lact.text"))
+        card.body.addWidget(text)
+        row = QHBoxLayout()
+        row.addStretch()
+        button = QPushButton(w.t("lact.button"))
+        button.setToolTip(LACT_URL)
+        button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl(LACT_URL)))
+        row.addWidget(button)
+        card.body.addLayout(row)
+        return card
+
+    def show_state(self, state):
+        """Show a DashboardState."""
+        for widget, tile in zip(self.tiles, state.tiles):
+            widget.show_tile(tile)
+        self.performance_text.setText(state.performance)
+        self.performance.setVisible(bool(state.performance))
 
 
-# ----------------------------------------------------------------- details ---
+# ----------------------------------------------------------- Details ---
 
 class DetailsPage(QWidget):
-    def __init__(self, vm: DashboardViewModel):
+    """Every figure the driver reports, grouped, with a copy button."""
+
+    def __init__(self, ui, vm):
+        """Build the page; `vm` provides the report text."""
         super().__init__()
-        self.vm = vm
-        outer = page_layout(self)
+        self._ui = ui
+        self._vm = vm
+        layout = page_layout(ui, self)
         top = QHBoxLayout()
-        top.addWidget(label("Everything the driver reports about this card. "
-                            "Select any value to copy it.", "secondary", wrap=True), 1)
-        self.copy_button = QPushButton("Copy full report")
-        self.copy_button.setToolTip("Copies all details as text – handy for forum posts")
+        intro = paragraph(ui, "secondary")
+        intro.setText(ui.words.t("details.intro"))
+        top.addWidget(intro)
+        top.addStretch(1)
+        self.copy_button = QPushButton(ui.words.t("details.copy"))
+        self.copy_button.setToolTip(ui.words.t("details.copy_tip"))
         self.copy_button.clicked.connect(self._copy)
         top.addWidget(self.copy_button)
-        outer.addLayout(top)
-
+        layout.addLayout(top)
         content = QWidget()
         self.grid = QGridLayout(content)
         self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setSpacing(14)
-        outer.addWidget(scrolling(content), 1)
-        self._cards: list[tuple[Card, dict[str, object]]] = []
+        self.grid.setSpacing(ui.theme.size("gap"))
+        layout.addWidget(scrolling(content), 1)
+        self._cards = []
         self._shape = None
 
-    def show_state(self, state: DashboardState):
-        shape = tuple((g.title, tuple(r[0] for r in g.rows)) for g in state.details)
+    def show_state(self, state):
+        """Show the DetailGroups of a DashboardState."""
+        shape = tuple((g.title, tuple(r[0] for r in g.rows))
+                      for g in state.details)
         if shape != self._shape:
-            self._rebuild(state)
+            self._rebuild(state.details)
             self._shape = shape
-        for (card, labels), group in zip(self._cards, state.details):
-            for name, value in group.rows:
-                labels[name].setText(value)
+        for rows, group in zip(self._cards, state.details):
+            rows.show(group.rows)
 
-    def _rebuild(self, state: DashboardState):
-        for card, _ in self._cards:
-            card.deleteLater()
+    def _rebuild(self, groups):
+        """Replace the cards with one per DetailGroup."""
+        while self.grid.count():
+            item = self.grid.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
         self._cards = []
-        for i, group in enumerate(state.details):
-            card = Card()
+        for index, group in enumerate(groups):
+            card = Card(self._ui)
             card.body.addWidget(label(group.title, "sectionTitle"))
-            form = make_form()
-            labels = {}
-            for name, _ in group.rows:
-                value = label(selectable=True, wrap=True, expand=True)
-                form.addRow(label(name, "secondary"), value)
-                labels[name] = value
+            form = make_form(self._ui)
             card.body.addLayout(form)
             card.body.addStretch()
-            self.grid.addWidget(card, i // 2, i % 2)
-            self._cards.append((card, labels))
-        self.grid.setRowStretch(len(state.details) // 2 + 1, 1)
+            self.grid.addWidget(card, index // DETAIL_COLUMNS,
+                                index % DETAIL_COLUMNS)
+            self._cards.append(FormRows(form))
+        self.grid.setRowStretch(len(groups) // DETAIL_COLUMNS + 1, 1)
 
     def _copy(self):
-        QApplication.clipboard().setText(self.vm.report_text())
-        self.copy_button.setText("Copied ✓")
-        QTimer.singleShot(2000, lambda: self.copy_button.setText("Copy full report"))
+        """Copy the full report to the clipboard and say so."""
+        QApplication.clipboard().setText(self._vm.report_text())
+        self.copy_button.setText(self._ui.words.t("details.copied"))
+        QTimer.singleShot(COPIED_MS, lambda: self.copy_button.setText(
+            self._ui.words.t("details.copy")))
 
 
-# --------------------------------------------------------------- programs ---
+# ---------------------------------------------------------- Programs ---
 
 class ProgramsPage(QWidget):
-    def __init__(self):
+    """The programs using the GPU and how much memory each takes."""
+
+    def __init__(self, ui):
+        """Build the page."""
         super().__init__()
-        layout = page_layout(self)
-        self.note = label(name="secondary", wrap=True)
+        w = ui.words
+        layout = page_layout(ui, self)
+        self.note = paragraph(ui, "secondary")
         layout.addWidget(self.note)
-        card = Card()
+        card = Card(ui)
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Program", "Uses the GPU for", "Video memory", "Process ID"])
+        self.table.setHorizontalHeaderLabels([
+            w.t("programs.column.name"), w.t("programs.column.kind"),
+            w.t("programs.column.memory"), w.t("programs.column.pid")])
         self.table.verticalHeader().setVisible(False)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(
+            QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(True)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in (1, 2, 3):
-            header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        for column in (1, 2, 3):
+            header.setSectionResizeMode(
+                column, QHeaderView.ResizeMode.ResizeToContents)
         card.body.addWidget(self.table)
         layout.addWidget(card, 1)
 
-    def show_state(self, state: DashboardState):
+    def show_state(self, state):
+        """Show the ProcessRows of a DashboardState."""
         self.note.setText(state.processes_note)
         self.table.setRowCount(len(state.processes))
-        for row, proc in enumerate(state.processes):
-            for col, text in enumerate((proc.name, proc.kind, proc.memory, proc.pid)):
-                item = QTableWidgetItem(text)
-                item.setToolTip(proc.path)
-                if col >= 2:
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                self.table.setItem(row, col, item)
+        for row, process in enumerate(state.processes):
+            cells = (process.name, process.kind, process.memory,
+                     process.pid)
+            for column, text in enumerate(cells):
+                self.table.setItem(row, column,
+                                   _cell(text, process.path, column))
 
 
-# ------------------------------------------------------------------ driver ---
+def _cell(text, tooltip, column):
+    """Return a table cell; numbers are right-aligned."""
+    item = QTableWidgetItem(text)
+    item.setToolTip(tooltip)
+    if column in NUMBER_COLUMNS:
+        item.setTextAlignment(Qt.AlignmentFlag.AlignRight
+                              | Qt.AlignmentFlag.AlignVCenter)
+    return item
 
-class DriverPage(QWidget):
-    def __init__(self, vm: DriverViewModel, colours: Colours, confirm, ask_restart):
+
+# ------------------------------------------------------------ Driver ---
+
+class DriverSection(QWidget):
+    """One driver (NVIDIA or Mesa): status, details and update log."""
+
+    def __init__(self, ui, vm):
+        """Build the section for driver ViewModel `vm`."""
         super().__init__()
-        self.vm = vm
-        self._confirm = confirm
-        layout = page_layout(self)
+        self._ui = ui
+        self._vm = vm
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(ui.theme.size("gap"))
+        self.title = label("", "pageTitle")
+        layout.addWidget(self.title)
+        layout.addWidget(self._status_card())
+        details = Card(ui)
+        details.body.addWidget(label(ui.words.t("driver.details"),
+                                     "sectionTitle"))
+        form = make_form(ui)
+        details.body.addLayout(form)
+        self._rows = FormRows(form)
+        layout.addWidget(details)
+        layout.addWidget(self._log_card())
+        vm.stateChanged.connect(self.show_state)
+        vm.relevantChanged.connect(self.setVisible)
+        vm.logCleared.connect(self.log.clear)
+        vm.logAppended.connect(
+            lambda text: self.log.appendPlainText(text.rstrip("\n")))
+        self.setVisible(vm.relevant)
 
-        status = Card()
+    def _status_card(self):
+        """Return the card with the status icon, message and buttons."""
+        ui = self._ui
+        card = Card(ui)
         row = QHBoxLayout()
-        row.setSpacing(16)
-        self.icon = StatusIcon(colours)
-        row.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        row.setSpacing(ui.theme.size("gap"))
+        self.icon = StatusIcon(ui)
+        row.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop
+                      | Qt.AlignmentFlag.AlignLeft)
         text = QVBoxLayout()
-        self.title = label(name="sectionTitle", wrap=True)
-        self.message = label(wrap=True, selectable=True)
-        text.addWidget(self.title)
-        text.addWidget(self.message)
+        self.heading = label("", "sectionTitle")
+        self.message = paragraph(ui)
+        self.message.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse)
+        add_left(text, (self.heading, self.message))
         row.addLayout(text, 1)
-        status.body.addLayout(row)
-        self.progress = QProgressBar()
-        self.progress.setObjectName("thin")
-        self.progress.setTextVisible(False)
-        self.progress.setRange(0, 0)          # moving bar: we can't know how long apt takes
-        self.progress.hide()
-        status.body.addWidget(self.progress)
-
+        card.body.addLayout(row)
+        self.progress = thin_progress()
+        card.body.addWidget(self.progress)
         buttons = QHBoxLayout()
         buttons.addStretch()
-        self.check_button = QPushButton("Check again")
-        self.update_button = QPushButton("Update driver")
+        self.check_button = QPushButton(ui.words.t("driver.check_again"))
+        self.update_button = QPushButton()
         self.update_button.setObjectName("primary")
         buttons.addWidget(self.check_button)
         buttons.addWidget(self.update_button)
-        status.body.addLayout(buttons)
-        layout.addWidget(status)
+        card.body.addLayout(buttons)
+        self.check_button.clicked.connect(self._vm.check_for_updates)
+        self.update_button.clicked.connect(self._update_clicked)
+        return card
 
-        details = Card()
-        details.body.addWidget(label("Details", "sectionTitle"))
-        self.form = make_form()
-        self._rows: dict[str, object] = {}
-        details.body.addLayout(self.form)
-        layout.addWidget(details)
-
-        log_card = Card()
-        log_row = QHBoxLayout()
-        log_row.addWidget(label("Update log", "sectionTitle"))
-        log_row.addStretch()
-        self.log_toggle = QPushButton("Show details")
+    def _log_card(self):
+        """Return the card holding the update log, folded by default."""
+        w = self._ui.words
+        card = Card(self._ui)
+        row = QHBoxLayout()
+        row.addWidget(label(w.t("driver.log_title"), "sectionTitle"))
+        row.addStretch()
+        self.log_toggle = QPushButton(w.t("driver.log_show"))
         self.log_toggle.setCheckable(True)
-        log_row.addWidget(self.log_toggle)
-        log_card.body.addLayout(log_row)
+        self.log_toggle.toggled.connect(self._toggle_log)
+        row.addWidget(self.log_toggle)
+        card.body.addLayout(row)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
-        self.log.setMaximumBlockCount(5000)
-        self.log.setPlaceholderText("What the package manager prints during an update shows here.")
+        self.log.setMaximumBlockCount(LOG_LINES)
+        self.log.setPlaceholderText(w.t("driver.log_empty"))
         self.log.hide()
-        log_card.body.addWidget(self.log)
-        layout.addWidget(log_card)
-        layout.addStretch()
+        card.body.addWidget(self.log)
+        return card
 
-        self.log_toggle.toggled.connect(self._toggle_log)
-        self.check_button.clicked.connect(vm.check_for_updates)
-        self.update_button.clicked.connect(self._update_clicked)
-        vm.stateChanged.connect(self.show_state)
-        vm.logCleared.connect(self.log.clear)
-        vm.logAppended.connect(lambda t: self.log.appendPlainText(t.rstrip("\n")))
-        vm.restartSuggested.connect(ask_restart)
-
-    def _toggle_log(self, shown: bool):
+    def _toggle_log(self, shown):
+        """Show or hide the update log."""
         self.log.setVisible(shown)
-        self.log_toggle.setText("Hide details" if shown else "Show details")
+        key = "driver.log_hide" if shown else "driver.log_show"
+        self.log_toggle.setText(self._ui.words.t(key))
 
     def _update_clicked(self):
-        question = self.vm.update_confirmation()
-        if question and self._confirm("Update the NVIDIA driver?", question):
+        """Ask first, then start the update."""
+        question = self._vm.update_confirmation()
+        if question and self._ui.dialogs.confirm("driver.confirm_title",
+                                                 question):
             self.log_toggle.setChecked(True)
-            self.vm.start_update()
+            self._vm.start_update()
 
-    def show_state(self, state: DriverState):
-        self.icon.show_level(state.level)
+    def show_state(self, state):
+        """Show a DriverState."""
         self.title.setText(state.title)
+        self.icon.show_level(state.level)
+        self.heading.setText(state.heading)
         self.message.setText(state.message)
         self.message.setVisible(bool(state.message))
         self.progress.setVisible(state.busy)
         self.check_button.setEnabled(not state.busy)
         self.update_button.setText(state.update_label)
         self.update_button.setEnabled(state.can_update and not state.busy)
-        self.update_button.setVisible(state.can_update or state.busy)
+        self.update_button.setVisible(state.can_update)
         if state.level == "critical" and self.log.toPlainText():
             self.log_toggle.setChecked(True)
-        for name, value in state.rows:
-            if name not in self._rows:
-                widget = label(selectable=True, wrap=True, expand=True)
-                self.form.addRow(label(name, "secondary"), widget)
-                self._rows[name] = widget
-            self._rows[name].setText(value)
+        self._rows.show(state.rows)
 
 
-# ------------------------------------------------------- settings & about ---
+class DriverPage(QWidget):
+    """One section per driver this computer's cards use."""
+
+    def __init__(self, ui, vms):
+        """Build a section for each driver ViewModel in `vms`."""
+        super().__init__()
+        content = QWidget()
+        layout = page_layout(ui, content)
+        for vm in vms:
+            layout.addWidget(DriverSection(ui, vm))
+        layout.addStretch()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scrolling(content))
+
+
+# -------------------------------------------------- Settings & about ---
 
 class SettingsPage(QWidget):
-    def __init__(self, dashboard: DashboardViewModel, updates: AppUpdateViewModel,
-                 colours: Colours, confirm):
+    """Settings, app updates and the About card."""
+
+    def __init__(self, ui, vms):
+        """Build the page for the dashboard, panel and update ViewModels."""
         super().__init__()
-        self.dashboard, self.updates, self._confirm = dashboard, updates, confirm
-        layout = page_layout(self)
+        self._ui = ui
+        self._updates = vms.updates
+        updates = vms.updates
+        content = QWidget()
+        layout = page_layout(ui, content)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scrolling(content))
+        layout.addWidget(self._settings_card(vms.dashboard))
+        self.panel_card = PanelCard(ui, vms.panel)
+        vms.panel.cardsChanged.connect(self.panel_card.show_cards)
+        layout.addWidget(self.panel_card)
+        layout.addWidget(self._updates_card())
+        layout.addWidget(self._about_card())
+        layout.addStretch()
+        updates.stateChanged.connect(self.show_state)
 
-        prefs = Card()
-        prefs.body.addWidget(label("Settings", "sectionTitle"))
-        self.live = QCheckBox("Show live figures (temperature, load, power, programs)")
-        self.live.setChecked(dashboard.live)
-        prefs.body.addWidget(self.live)
-        prefs.body.addWidget(label("On laptops, reading live figures keeps the NVIDIA chip "
-                                   "awake and uses a little more battery.", "secondary", wrap=True))
-        refresh_row = QHBoxLayout()
-        refresh_row.addWidget(label("Refresh every"))
-        self.refresh = QSpinBox()
-        self.refresh.setRange(1, 10)
-        self.refresh.setSuffix(" s")
-        self.refresh.setValue(dashboard.refresh_seconds)
-        refresh_row.addWidget(self.refresh)
-        refresh_row.addStretch()
-        prefs.body.addLayout(refresh_row)
-        self.auto = QCheckBox("Check for new versions of GPU Dashboard when it starts")
-        self.auto.setChecked(updates.auto_check)
-        prefs.body.addWidget(self.auto)
-        prefs.body.addWidget(label("This contacts GitHub once per start. Nothing about you "
-                                   "or your computer is sent.", "secondary", wrap=True))
-        layout.addWidget(prefs)
-
-        app = Card()
+    def _settings_card(self, dashboard):
+        """Return the card with the person's choices."""
+        ui = self._ui
+        w = ui.words
+        card = Card(ui)
+        card.body.addWidget(label(w.t("settings.title"), "sectionTitle"))
+        live = QCheckBox(w.t("settings.live"))
+        live.setChecked(dashboard.live)
+        live.toggled.connect(dashboard.set_live)
+        card.body.addWidget(live)
+        note = paragraph(ui, "secondary")
+        note.setText(w.t("settings.live_note"))
+        card.body.addWidget(note)
         row = QHBoxLayout()
-        self.icon = StatusIcon(colours)
-        row.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        row.addWidget(label(w.t("settings.refresh")))
+        refresh = QSpinBox()
+        refresh.setRange(MIN_REFRESH, MAX_REFRESH)
+        refresh.setSuffix(w.t("settings.refresh_suffix"))
+        refresh.setValue(dashboard.refresh_seconds)
+        refresh.valueChanged.connect(dashboard.set_refresh_seconds)
+        row.addWidget(refresh)
+        row.addStretch()
+        card.body.addLayout(row)
+        auto = QCheckBox(w.t("settings.auto_update"))
+        auto.setChecked(self._updates.auto_check)
+        auto.toggled.connect(self._updates.set_auto_check)
+        card.body.addWidget(auto)
+        privacy = paragraph(ui, "secondary")
+        privacy.setText(w.t("settings.privacy"))
+        card.body.addWidget(privacy)
+        return card
+
+    def _updates_card(self):
+        """Return the App updates card."""
+        ui = self._ui
+        w = ui.words
+        card = Card(ui)
+        row = QHBoxLayout()
+        row.setSpacing(ui.theme.size("gap"))
+        self.icon = StatusIcon(ui)
+        row.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop
+                      | Qt.AlignmentFlag.AlignLeft)
         text = QVBoxLayout()
-        text.addWidget(label("App updates", "sectionTitle"))
-        self.app_message = label(wrap=True)
-        text.addWidget(self.app_message)
-        self.notes = label(name="secondary", wrap=True, selectable=True)
-        text.addWidget(self.notes)
-        source = updates.releases_url
-        self.source = label(
-            f'Updates come only from <a href="{source}">{source}</a> and are checked '
-            "against a published SHA-256 checksum before they're installed."
-            if source else "App updates are switched off in this copy.", "secondary", wrap=True)
-        self.source.setOpenExternalLinks(True)
-        self.source.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        text.addWidget(self.source)
+        title = label(w.t("app_update.title"), "sectionTitle")
+        self.message = paragraph(ui)
+        self.notes = paragraph(ui, "secondary")
+        self.source = link_label(ui)
+        url = self._updates.releases_url
+        self.source.setText(w.t("app_update.source", url=url) if url
+                            else w.t("app_update.off"))
+        add_left(text, (title, self.message, self.notes, self.source))
         row.addLayout(text, 1)
-        app.body.addLayout(row)
-        self.app_progress = QProgressBar()
-        self.app_progress.setObjectName("thin")
-        self.app_progress.setTextVisible(False)
-        self.app_progress.setRange(0, 0)
-        self.app_progress.hide()
-        app.body.addWidget(self.app_progress)
+        card.body.addLayout(row)
+        self.progress = thin_progress()
+        card.body.addWidget(self.progress)
+        card.body.addLayout(self._update_buttons())
+        return card
+
+    def _update_buttons(self):
+        """Return the row of App updates buttons."""
+        w = self._ui.words
         buttons = QHBoxLayout()
         buttons.addStretch()
-        self.page_button = QPushButton("Open project page")
-        self.check_button = QPushButton("Check now")
-        self.install_button = QPushButton("Install update")
+        page = QPushButton(w.t("app_update.project_page"))
+        page.setVisible(bool(self._updates.project_url))
+        page.clicked.connect(lambda: QDesktopServices.openUrl(
+            QUrl(self._updates.project_url)))
+        self.check_button = QPushButton(w.t("app_update.check_now"))
+        self.check_button.clicked.connect(self._updates.check)
+        self.install_button = QPushButton(w.t("app_update.install"))
         self.install_button.setObjectName("primary")
-        for b in (self.page_button, self.check_button, self.install_button):
-            buttons.addWidget(b)
-        app.body.addLayout(buttons)
-        layout.addWidget(app)
-
-        about = Card()
-        about.body.addWidget(label("About", "sectionTitle"))
-        about_text = label(
-            f"GPU Dashboard for NVIDIA {updates.version}<br>"
-            "Free and open-source software, licensed under the GNU GPL v3 or later.<br>"
-            + (f'Source code and downloads: <a href="{updates.project_url}">{updates.project_url}</a><br>'
-               if updates.project_url else "")
-            + "Not affiliated with or endorsed by NVIDIA Corporation.", wrap=True)
-        about_text.setOpenExternalLinks(True)
-        about_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        about.body.addWidget(about_text)
-        layout.addWidget(about)
-        layout.addStretch()
-
-        self._page_url = updates.project_url
-        self.live.toggled.connect(dashboard.set_live)
-        self.refresh.valueChanged.connect(dashboard.set_refresh_seconds)
-        self.auto.toggled.connect(updates.set_auto_check)
-        self.check_button.clicked.connect(updates.check)
         self.install_button.clicked.connect(self._install)
-        self.page_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self._page_url)))
-        updates.stateChanged.connect(self.show_state)
-        self.page_button.setVisible(bool(self._page_url))
         self.install_button.hide()
+        for button in (page, self.check_button, self.install_button):
+            buttons.addWidget(button)
+        return buttons
+
+    def _about_card(self):
+        """Return the About card."""
+        ui = self._ui
+        w = ui.words
+        card = Card(ui)
+        card.body.addWidget(label(w.t("about.title"), "sectionTitle"))
+        text = link_label(ui)
+        url = self._updates.project_url
+        lines = [w.t("about.version", version=self._updates.version),
+                 w.t("about.licence")]
+        if url:
+            lines.append(w.t("about.source", url=url))
+        lines.append(w.t("about.trademarks"))
+        text.setText("<br>".join(lines))
+        card.body.addWidget(text)
+        return card
 
     def _install(self):
-        question = self.updates.install_confirmation()
-        if question and self._confirm("Update GPU Dashboard?", question):
-            self.updates.install()
+        """Ask first, then install the new version."""
+        question = self._updates.install_confirmation()
+        if question and self._ui.dialogs.confirm("app_update.confirm_title",
+                                                 question):
+            self._updates.install()
 
-    def show_state(self, state: AppUpdateState):
+    def show_state(self, state):
+        """Show an AppUpdateState."""
         self.icon.show_level(state.level)
-        self.app_message.setText(state.message)
-        notes = state.notes.strip()
-        self.notes.setText(f"What's new:\n{notes[:1200]}" if notes else "")
-        self.notes.setVisible(bool(notes))
-        self.app_progress.setVisible(state.level == "busy")
+        self.message.setText(state.message)
+        self.notes.setText(self._ui.words.t("app_update.notes",
+                                            notes=state.notes)
+                           if state.notes else "")
+        self.notes.setVisible(bool(state.notes))
+        self.progress.setVisible(state.level == "busy")
         self.check_button.setEnabled(state.level != "busy")
         self.install_button.setVisible(state.can_install)
-        self._page_url = state.page_url or self._page_url
-        self.page_button.setVisible(bool(self._page_url))

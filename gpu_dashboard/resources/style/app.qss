@@ -1,0 +1,105 @@
+/* GPU Dashboard: the one style sheet.
+   Names after a dollar sign are tokens from tokens.json, filled in
+   by services/theme.py.
+   Three text sizes only: body, heading and display (big figures). */
+
+QFrame#card {
+    background: palette(base);
+    border: 1px solid $hairline;
+    border-radius: ${card_radius}px;
+}
+QLabel#pageTitle, QLabel#sectionTitle {
+    font-size: ${heading_pt}pt;
+    font-weight: 600;
+}
+QLabel#tileValue {
+    font-size: ${display_pt}pt;
+    font-weight: 600;
+}
+QFrame#card[muted="true"] QLabel#tileValue { color: $secondary; }
+QLabel#tileTitle { font-weight: 600; }
+QLabel#secondary, QLabel#tileUnit { color: $secondary; }
+
+QFrame#pill {
+    border: 1px solid $hairline;
+    border-radius: ${pill_radius}px;
+}
+QLabel#dot { border-radius: 5px; background: $secondary; }
+QLabel#dot[level="good"] { background: $good; }
+QLabel#dot[level="warning"] { background: $warning; }
+QLabel#dot[level="critical"] { background: $critical; }
+
+QLabel#statusIcon {
+    border-radius: ${status_radius}px;
+    font-size: ${heading_pt}pt;
+    font-weight: 700;
+    color: $on_status;
+    background: $secondary;
+}
+QLabel#statusIcon[level="good"] { background: $good; }
+QLabel#statusIcon[level="warning"] {
+    background: $warning;
+    color: $on_warning;
+}
+QLabel#statusIcon[level="critical"] { background: $critical; }
+
+QListWidget#nav {
+    border: none;
+    background: transparent;
+    outline: 0;
+}
+QListWidget#nav::item {
+    padding: 9px 10px;
+    border-radius: 8px;
+    margin: 1px 6px;
+}
+QListWidget#nav::item:selected {
+    background: palette(highlight);
+    color: palette(highlighted-text);
+}
+
+QPushButton#primary {
+    background: palette(highlight);
+    color: palette(highlighted-text);
+    border: none;
+    border-radius: ${button_radius}px;
+    padding: 7px 16px;
+    font-weight: 600;
+}
+QPushButton#primary:disabled {
+    background: $hairline;
+    color: $secondary;
+}
+QPushButton#segment {
+    border: 1px solid $hairline;
+    border-radius: ${button_radius}px;
+    padding: 5px 12px;
+}
+QPushButton#segment:checked {
+    background: palette(highlight);
+    color: palette(highlighted-text);
+    border-color: palette(highlight);
+}
+
+QFrame#banner {
+    background: $warning_tint;
+    border: 1px solid $warning;
+    border-radius: ${pill_radius}px;
+}
+
+QProgressBar#thin {
+    max-height: ${thin_bar}px;
+    min-height: ${thin_bar}px;
+    border: none;
+    border-radius: 3px;
+    background: $hairline;
+}
+QProgressBar#thin::chunk {
+    background: $data;
+    border-radius: 3px;
+}
+
+QTableWidget {
+    border: none;
+    background: transparent;
+}

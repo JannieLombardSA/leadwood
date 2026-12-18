@@ -1,5 +1,5 @@
 #!/bin/sh
-# GPU Dashboard for NVIDIA – installer.
+# GPU Dashboard – installer.
 #
 # Double-click this file in your file manager and choose "Run" / "Execute",
 # or run it in a terminal:  sh install.sh
@@ -80,14 +80,14 @@ cp gpu_dashboard/resources/gpu-dashboard.svg "$ICON_DIR/gpu-dashboard.svg"
 cat > "$DESKTOP_DIR/gpu-dashboard.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=GPU Dashboard for NVIDIA
+Name=GPU Dashboard
 GenericName=Graphics card monitor
-Comment=See your NVIDIA card's temperature, load and details, and update its driver
+Comment=See your graphics card's temperature, load and details, and keep its driver up to date
 Exec=env PYTHONPATH=$APP_DIR python3 -m gpu_dashboard
 Icon=gpu-dashboard
 Terminal=false
 Categories=System;Monitor;HardwareSettings;
-Keywords=nvidia;gpu;graphics;driver;temperature;
+Keywords=nvidia;amd;intel;radeon;gpu;graphics;driver;mesa;temperature;
 StartupWMClass=gpu-dashboard
 EOF
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true

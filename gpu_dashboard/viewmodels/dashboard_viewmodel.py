@@ -1,393 +1,236 @@
-"""VIEWMODEL – the live dashboard: header, stat tiles with history, details and
-programs. Everything is turned into ready-to-show text here, so the View only
-draws."""
+"""VIEWMODEL: the live dashboard: cards, tiles, details and programs.
 
-from __future__ import annotations
+Everything is turned into ready-to-show text here, so the View only
+draws. The ViewModel never touches widgets.
+"""
 
+import logging
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
-from ..models.gpu import GpuInfo, GpuService
-from ..models.system import OsInfo, prime_mode
-from ..services.settings import Settings
+from .details import build_details, build_header, display_name
+from .format import number, with_unit
 from .jobs import Background
+from .tiles import GraphTiming, TileBuilder
 
 HISTORY_SECONDS = 180
-
-
-# --------------------------------------------------------- display types ---
-
-@dataclass(frozen=True)
-class Status:
-    level: str          # "good", "warning", "serious", "critical"
-    label: str
-
-
-@dataclass(frozen=True)
-class Tile:
-    key: str
-    title: str
-    value: str                       # big number, e.g. "46"
-    unit: str                        # e.g. "°C"
-    caption: str                     # small line under the value
-    history: tuple[float | None, ...] = ()
-    y_min: float = 0
-    y_max: float = 100
-    tooltip_unit: str = ""
-    progress: float | None = None    # 0–1 for a bar, None for none
-    status: Status | None = None
-    available: bool = True
-
-
-@dataclass(frozen=True)
-class Header:
-    title: str
-    subtitle: str
-    badges: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class DetailGroup:
-    title: str
-    rows: tuple[tuple[str, str], ...]
+MIN_POINTS = 10
+FIGURES = ("temp", "util", "memory", "power", "clock", "fan")
+LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
 class ProcessRow:
+    """One program using the GPU, ready to show."""
+
     name: str
-    pid: str
     kind: str
     memory: str
+    pid: str
     path: str
 
 
 @dataclass(frozen=True)
 class DashboardState:
-    gpu_names: tuple[str, ...]
+    """Everything the Overview, Details and Programs pages show."""
+
+    choices: tuple
     selected: int
-    header: Header
-    tiles: tuple[Tile, ...]
-    performance_note: str
-    details: tuple[DetailGroup, ...]
-    processes: tuple[ProcessRow, ...]
+    header: object
+    tiles: tuple
+    performance: str
+    details: tuple
+    processes: tuple
     processes_note: str
-    live: bool
+    timing: GraphTiming
 
 
-# ---------------------------------------------------------- formatting ---
-
-def _n(value, digits=0, unit="") -> str:
-    if value is None:
-        return "–"
-    text = f"{value:,.{digits}f}"
-    return f"{text} {unit}".strip()
-
-
-def temperature_status(temp: int | None, slowdown: int | None) -> Status | None:
-    if temp is None:
-        return None
-    limit = slowdown or 90
-    if temp >= limit:
-        return Status("critical", "Throttling")
-    if temp >= limit - 5:
-        return Status("serious", "Hot")
-    if temp >= limit - 15:
-        return Status("warning", "Warm")
-    return Status("good", "Normal")
-
-
-def performance_note(gpu: GpuInfo) -> str:
-    if not gpu.live:
+def performance_note(words, gpu):
+    """Return why the GPU isn't at full speed, or '' when unknown."""
+    if not gpu.live or gpu.vendor != "nvidia":
         return ""
-    reasons = [r for r in gpu.clock_reasons if not r.startswith("Idle")]
-    if reasons:
-        return "Running below full speed because: " + "; ".join(reasons) + "."
+    limits = [k for k in gpu.clock_reasons if k != "reason.idle"]
+    if limits:
+        return words.t("performance.limited", reasons=words.t(
+            "list.separator").join(words.t(k) for k in limits))
     if gpu.clock_reasons:
-        return "The GPU is idle and has slowed down to save power. That's normal."
-    if gpu.util_gpu is not None and gpu.util_gpu > 0:
-        return "The GPU can run at full speed – nothing is holding it back."
+        return words.t("performance.idle")
+    return words.t("performance.full_speed")
+
+
+def live_reason(gpu, live):
+    """Return the words key for why figures are hidden, or ''."""
+    if gpu.vendor == "nvidia" and gpu.kernel_driver != "nvidia":
+        return "tile.needs_driver"
+    if not live or not gpu.live:
+        return "tile.live_off"
     return ""
 
 
-@dataclass
-class _History:
-    temp: deque = field(default_factory=deque)
-    load: deque = field(default_factory=deque)
-    memory: deque = field(default_factory=deque)
-    power: deque = field(default_factory=deque)
-    clock: deque = field(default_factory=deque)
-    fan: deque = field(default_factory=deque)
+def history_values(gpu):
+    """Return the values the history graphs record for one card."""
+    return {"temp": gpu.temp, "util": gpu.util_gpu, "memory": gpu.mem_used,
+            "power": gpu.power, "clock": gpu.clk_gr, "fan": gpu.fan}
 
-
-# ---------------------------------------------------------- viewmodel ---
 
 class DashboardViewModel(QObject):
-    stateChanged = pyqtSignal(object)        # DashboardState, or None when no NVIDIA card
-    errorChanged = pyqtSignal(str)
+    """Reads the cards on a timer and publishes DashboardState."""
 
-    def __init__(self, gpu_service: GpuService, os_info: OsInfo, settings: Settings,
-                 parent: QObject | None = None):
+    stateChanged = pyqtSignal(object)       # DashboardState, or None
+    vendorsChanged = pyqtSignal(object)     # set of makes present
+    errorChanged = pyqtSignal(str)
+    cardsRead = pyqtSignal(object)          # list of GpuInfo
+
+    def __init__(self, context, parent=None):
+        """Use the shared `context` (words, settings, GPU service)."""
         super().__init__(parent)
-        self._service = gpu_service
-        self._os = os_info
-        self._settings = settings
+        self._c = context
+        self._w = context.words
         self._background = Background()
         self._reading = False
-        self._gpus: list[GpuInfo] = []
+        self._gpus = []
         self._selected = 0
-        self._history: dict[str, _History] = {}
-        self._prime = ""
+        self._history = {}
+        self._hybrid = ""
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
 
-    # ---- properties --------------------------------------------------------
+    @property
+    def live(self):
+        """Return True when live figures are switched on."""
+        return self._c.settings.live_figures
 
     @property
-    def live(self) -> bool:
-        return self._settings.live_figures
+    def refresh_seconds(self):
+        """Return how often the figures are refreshed (seconds)."""
+        return self._c.settings.refresh_seconds
 
-    @property
-    def refresh_seconds(self) -> int:
-        return self._settings.refresh_seconds
-
-    @property
-    def gpus(self) -> list[GpuInfo]:
-        return list(self._gpus)
-
-    # ---- commands -----------------------------------------------------------
+    def timing(self):
+        """Return the graph timing for the refresh rate."""
+        seconds = self.refresh_seconds
+        return GraphTiming(seconds, max(MIN_POINTS,
+                                        HISTORY_SECONDS // seconds))
 
     def start(self):
-        self._background.run(prime_mode, self._on_prime)
+        """Read the cards now and then on the refresh timer."""
+        self._background.run(self._c.hybrid_mode, self._on_hybrid)
         self.refresh()
         self._timer.start(self.refresh_seconds * 1000)
 
     def refresh(self):
+        """Read the cards again, unless a reading is still running."""
         if self._reading:
             return
         self._reading = True
         live = self.live
-        self._background.run(lambda: self._service.read(live=live), self._on_read)
+        self._background.run(lambda: self._c.gpu_service.read(live=live),
+                             self._on_read)
 
-    def select(self, index: int):
+    def refresh_all(self):
+        """Read everything again, including the Mesa and kernel versions."""
+        self._c.gpu_service.clear_cache()
+        self.refresh()
+
+    def select(self, index):
+        """Show card number `index`."""
         self._selected = index
         self._publish()
 
-    def set_live(self, on: bool):
-        self._settings.live_figures = on
+    def set_live(self, on):
+        """Switch live figures on or off."""
+        self._c.settings.live_figures = on
         self.refresh()
 
-    def set_refresh_seconds(self, seconds: int):
-        self._settings.refresh_seconds = seconds
+    def set_refresh_seconds(self, seconds):
+        """Change how often the figures are refreshed."""
+        self._c.settings.refresh_seconds = seconds
         self._timer.start(self.refresh_seconds * 1000)
 
-    def report_text(self) -> str:
-        """A plain-text summary for pasting into a forum post or bug report."""
-        state = self._build_state()
+    def report_text(self):
+        """Return all details as plain text, for forum posts."""
+        state = self._build()
         if state is None:
-            return "No NVIDIA graphics card found."
-        lines = [f"{state.header.title}", state.header.subtitle, ""]
+            return self._w.t("report.no_cards")
+        lines = [state.header.title, state.header.subtitle, ""]
         for group in state.details:
-            lines.append(f"[{group.title}]")
-            lines += [f"  {label}: {value}" for label, value in group.rows]
+            lines.append(self._w.t("report.group", title=group.title))
+            lines += [self._w.t("report.row", label=label, value=value)
+                      for label, value in group.rows]
             lines.append("")
         return "\n".join(lines).strip() + "\n"
 
-    # ---- results -----------------------------------------------------------
-
-    def _on_prime(self, result):
+    def _on_hybrid(self, result):
+        """Store the hybrid-graphics mode once it's known."""
         if isinstance(result, str):
-            self._prime = result
+            self._hybrid = result
             self._publish()
 
     def _on_read(self, result):
+        """Store a new reading and publish it."""
         self._reading = False
         if isinstance(result, Exception):
-            self.errorChanged.emit(f"Couldn't read the graphics card: {result}")
+            LOG.error("Reading the graphics cards failed: %s", result)
+            self.errorChanged.emit(self._w.t("error.read_cards"))
             return
         self.errorChanged.emit("")
         self._gpus = result
         self._selected = min(self._selected, max(0, len(result) - 1))
-        keep = max(10, HISTORY_SECONDS // self.refresh_seconds)
         for gpu in result:
-            h = self._history.setdefault(gpu.slot, _History())
-            for buf, value in ((h.temp, gpu.temp), (h.load, gpu.util_gpu),
-                               (h.memory, gpu.mem_used), (h.power, gpu.power),
-                               (h.clock, gpu.clk_gr), (h.fan, gpu.fan)):
-                buf.append(value if gpu.live else None)
-                while len(buf) > keep:
-                    buf.popleft()
+            self._record(gpu)
+        self.vendorsChanged.emit({g.vendor for g in result})
+        self.cardsRead.emit(result)
         self._publish()
 
+    def _record(self, gpu):
+        """Add one reading of `gpu` to its history graphs."""
+        keep = self.timing().capacity
+        history = self._history.setdefault(
+            gpu.slot, {f: deque(maxlen=keep) for f in FIGURES})
+        values = history_values(gpu)
+        for figure in FIGURES:
+            if history[figure].maxlen != keep:
+                history[figure] = deque(history[figure], maxlen=keep)
+            history[figure].append(values[figure] if gpu.live else None)
+
     def _publish(self):
-        self.stateChanged.emit(self._build_state())
+        """Send the current DashboardState to the View."""
+        self.stateChanged.emit(self._build())
 
-    # ---- building the display state -------------------------------------------
-
-    def _build_state(self) -> DashboardState | None:
+    def _build(self):
+        """Return the DashboardState for the selected card, or None."""
         if not self._gpus:
             return None
         gpu = self._gpus[self._selected]
-        h = self._history.get(gpu.slot, _History())
+        builder = TileBuilder(self._w, gpu, self._history[gpu.slot])
+        builder.timing = self.timing()
         return DashboardState(
-            gpu_names=tuple(g.name for g in self._gpus),
+            choices=tuple(display_name(self._w, g) for g in self._gpus),
             selected=self._selected,
-            header=self._header(gpu),
-            tiles=self._tiles(gpu, h),
-            performance_note=performance_note(gpu),
-            details=self._details(gpu),
-            processes=tuple(ProcessRow(p.name, str(p.pid), p.kind,
-                                       _n(p.memory_mib, unit="MiB"), p.path)
-                            for p in sorted(gpu.processes,
-                                            key=lambda p: -(p.memory_mib or 0))),
+            header=build_header(self._w, gpu, (self._c.os_info.name,
+                                               self._hybrid)),
+            tiles=builder.all(live_reason(gpu, self.live)),
+            performance=performance_note(self._w, gpu),
+            details=build_details(self._w, gpu, self._hybrid),
+            processes=self._process_rows(gpu),
             processes_note=self._processes_note(gpu),
-            live=gpu.live,
-        )
+            timing=builder.timing)
 
-    def _header(self, gpu: GpuInfo) -> Header:
-        bits = []
-        if gpu.mem_total:
-            bits.append(f"{gpu.mem_total / 1024:.0f} GB video memory")
-        if gpu.pcie_gen and gpu.pcie_width_max:
-            bits.append(f"PCIe Gen {gpu.pcie_gen_max or gpu.pcie_gen} ×{gpu.pcie_width_max}")
-        bits.append(self._os.name)
-        badges = []
-        if gpu.kernel_driver == "nvidia" and gpu.driver_version:
-            badges.append(f"Driver {gpu.driver_version}")
-        elif gpu.kernel_driver == "nouveau":
-            badges.append("Basic nouveau driver")
-        else:
-            badges.append("No driver loaded")
-        if gpu.cuda_version:
-            badges.append(f"CUDA {gpu.cuda_version}")
-        if self._prime:
-            badges.append({"on-demand": "Hybrid: on demand", "nvidia": "Hybrid: always NVIDIA",
-                           "intel": "Hybrid: NVIDIA off"}.get(self._prime, self._prime))
-        return Header(gpu.name, "  ·  ".join(bits), tuple(badges))
+    def _process_rows(self, gpu):
+        """Return the programs using `gpu`, biggest memory user first."""
+        ordered = sorted(gpu.processes, key=lambda p: -(p.memory_mib or 0))
+        return tuple(ProcessRow(
+            p.name, self._w.t(p.kind_key),
+            with_unit(self._w, p.memory_mib, "unit.mib"),
+            str(p.pid), p.path) for p in ordered)
 
-    def _tiles(self, gpu: GpuInfo, h: _History) -> tuple[Tile, ...]:
+    def _processes_note(self, gpu):
+        """Return the line above the programs table."""
+        if gpu.vendor != "nvidia":
+            return self._w.t("programs.only_nvidia")
         if not gpu.live:
-            reason = ("Switch on live figures to see this" if gpu.kernel_driver == "nvidia"
-                      else "Needs the NVIDIA driver")
-            return tuple(Tile(k, t, "–", "", reason, available=False) for k, t in (
-                ("temp", "Temperature"), ("load", "GPU load"), ("memory", "Video memory"),
-                ("power", "Power"), ("clock", "Graphics clock"), ("fan", "Fan")))
-
-        th = gpu.thresholds
-        temp_caption = (f"Slows down at {th.slowdown_c} °C" if th.slowdown_c
-                        else "Safe limit not reported")
-        tiles = [Tile("temp", "Temperature", _n(gpu.temp), "°C", temp_caption,
-                      tuple(h.temp), 20, max(100, (th.slowdown_c or 90) + 5), "°C",
-                      status=temperature_status(gpu.temp, th.slowdown_c),
-                      available=gpu.temp is not None)]
-
-        mem_bits = [f"Memory controller {gpu.util_mem} %"] if gpu.util_mem is not None else []
-        if gpu.util_enc is not None and gpu.util_dec is not None:
-            mem_bits.append(f"video encode {gpu.util_enc} % · decode {gpu.util_dec} %")
-        tiles.append(Tile("load", "GPU load", _n(gpu.util_gpu), "%",
-                          " · ".join(mem_bits) or "How busy the graphics chip is",
-                          tuple(h.load), 0, 100, "%", available=gpu.util_gpu is not None))
-
-        total = gpu.mem_total or 0
-        tiles.append(Tile("memory", "Video memory", _n(gpu.mem_used), "MiB",
-                          f"of {_n(total)} MiB  ·  {_n(gpu.mem_free)} MiB free",
-                          tuple(h.memory), 0, total or 1, "MiB",
-                          progress=(gpu.mem_used / total) if total and gpu.mem_used is not None else None,
-                          available=gpu.mem_used is not None))
-
-        if gpu.power is not None:
-            limit = gpu.power_limit or gpu.power_max
-            tiles.append(Tile("power", "Power draw", _n(gpu.power, 1), "W",
-                              f"Limit {_n(limit)} W" if limit else "Limit not reported",
-                              tuple(h.power), 0, limit or max([v for v in h.power if v] or [1]),
-                              "W", available=True))
-        else:
-            tiles.append(Tile("power", "Power draw", "–", "",
-                              "This card doesn't report it (common on laptops)", available=False))
-
-        max_clock = gpu.clk_gr_max or 2000
-        tiles.append(Tile("clock", "Graphics clock", _n(gpu.clk_gr), "MHz",
-                          f"Max {_n(gpu.clk_gr_max)} MHz  ·  memory {_n(gpu.clk_mem)} MHz",
-                          tuple(h.clock), 0, max_clock, "MHz",
-                          available=gpu.clk_gr is not None))
-
-        if gpu.fan is not None:
-            tiles.append(Tile("fan", "Fan", _n(gpu.fan), "%", "Target fan speed",
-                              tuple(h.fan), 0, 100, "%"))
-        else:
-            tiles.append(Tile("fan", "Fan", "–", "",
-                              "Controlled by the laptop, not the card", available=False))
-        return tuple(tiles)
-
-    def _details(self, gpu: GpuInfo) -> tuple[DetailGroup, ...]:
-        driver_names = {"nvidia": "NVIDIA", "nouveau": "nouveau (basic open-source)",
-                        "none": "none loaded"}
-        groups = [
-            DetailGroup("Card", (
-                ("Model", gpu.name),
-                ("VBIOS", gpu.vbios or "–"),
-                ("Compute capability", gpu.compute_cap or "–"),
-                ("PCI slot", gpu.slot),
-                ("PCIe link now", f"Gen {_n(gpu.pcie_gen)} ×{_n(gpu.pcie_width)}"),
-                ("PCIe link max", f"Gen {_n(gpu.pcie_gen_max)} ×{_n(gpu.pcie_width_max)}"),
-                ("Monitor plugged into it", gpu.display_active or "–"),
-            )),
-            DetailGroup("Driver", (
-                ("Kernel driver", driver_names.get(gpu.kernel_driver, gpu.kernel_driver)),
-                ("Driver version", gpu.driver_version or "–"),
-                ("CUDA version", gpu.cuda_version or "–"),
-                ("Persistence mode", gpu.persistence or "–"),
-                ("Hybrid graphics mode", self._prime or "–"),
-            )),
-        ]
-        if not gpu.live:
-            return tuple(groups)
-        th = gpu.thresholds
-        groups += [
-            DetailGroup("Temperature", (
-                ("GPU", _n(gpu.temp, unit="°C")),
-                ("Slows down at", _n(th.slowdown_c, unit="°C")),
-                ("Shuts down at", _n(th.shutdown_c, unit="°C")),
-                ("Max operating", _n(th.max_operating_c, unit="°C")),
-                ("Target", _n(th.target_c, unit="°C")),
-                ("Fan", _n(gpu.fan, unit="%")),
-            )),
-            DetailGroup("Memory", (
-                ("Total", _n(gpu.mem_total, unit="MiB")),
-                ("Used", _n(gpu.mem_used, unit="MiB")),
-                ("Free", _n(gpu.mem_free, unit="MiB")),
-                ("Reserved by driver", _n(gpu.mem_reserved, unit="MiB")),
-                ("Memory controller load", _n(gpu.util_mem, unit="%")),
-            )),
-            DetailGroup("Clocks", (
-                ("Graphics", f"{_n(gpu.clk_gr)} of {_n(gpu.clk_gr_max, unit='MHz')}"),
-                ("Shader (SM)", _n(gpu.clk_sm, unit="MHz")),
-                ("Memory", f"{_n(gpu.clk_mem)} of {_n(gpu.clk_mem_max, unit='MHz')}"),
-                ("Video", _n(gpu.clk_video, unit="MHz")),
-                ("Performance state", f"{gpu.pstate or '–'}  (P0 = full speed … P8 = idle)"),
-                ("Why not full speed", "; ".join(gpu.clock_reasons) or "Nothing is limiting it"),
-            )),
-            DetailGroup("Power", (
-                ("Drawing now", _n(gpu.power, 1, "W")),
-                ("Limit", _n(gpu.power_limit, 0, "W")),
-                ("Default limit", _n(gpu.power_default, 0, "W")),
-                ("Maximum limit", _n(gpu.power_max, 0, "W")),
-            )),
-            DetailGroup("Activity", (
-                ("GPU load", _n(gpu.util_gpu, unit="%")),
-                ("Video encoder", _n(gpu.util_enc, unit="%")),
-                ("Video decoder", _n(gpu.util_dec, unit="%")),
-                ("Programs using it", str(len(gpu.processes))),
-            )),
-        ]
-        return tuple(groups)
-
-    @staticmethod
-    def _processes_note(gpu: GpuInfo) -> str:
-        if not gpu.live:
-            return "Switch on live figures to see which programs use the GPU."
+            return self._w.t("programs.live_off")
         if not gpu.processes:
-            return "No programs are using the NVIDIA GPU right now."
-        return (f"{len(gpu.processes)} program(s) using the NVIDIA GPU. "
-                "Games launched with “dedicated GPU” show up here.")
+            return self._w.t("programs.none")
+        return self._w.t("programs.count", count=len(gpu.processes))

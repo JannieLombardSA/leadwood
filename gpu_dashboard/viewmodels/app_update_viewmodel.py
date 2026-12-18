@@ -1,150 +1,165 @@
-"""VIEWMODEL – updating GPU Dashboard itself."""
+"""VIEWMODEL: keeping GPU Dashboard itself up to date."""
 
-from __future__ import annotations
-
+import logging
 import os
 import sys
 from dataclasses import dataclass
-from typing import Callable
 
 from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, pyqtSignal
 from PyQt6.QtWidgets import QApplication
 
 from .. import PROJECT_URL, UPDATE_REPO, __version__
 from ..models import app_update
-from ..services.settings import Settings
 from .jobs import Background
 
-USER_AGENT = f"gpu-dashboard/{__version__}"
+USER_AGENT = "gpu-dashboard/" + __version__
+LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
 class AppUpdateState:
-    level: str               # "good", "warning", "info", "critical", "busy"
+    """The App updates card, ready to show."""
+
+    level: str          # good, warning, info, critical or busy
     message: str
     can_install: bool = False
-    new_version: str = ""
     notes: str = ""
-    page_url: str = PROJECT_URL
 
 
 class AppUpdateViewModel(QObject):
-    stateChanged = pyqtSignal(object)     # AppUpdateState
-    bannerChanged = pyqtSignal(str)       # '' for none
-    restartReady = pyqtSignal()
+    """Checks GitHub for a new version and installs it."""
 
-    def __init__(self, settings: Settings,
-                 fetch: Callable[[], app_update.Release | None] | None = None,
-                 install_dir: Callable[[], object] = app_update.managed_install_dir,
-                 parent: QObject | None = None):
-        super().__init__(parent)
-        self._settings = settings
-        self._fetch = fetch or (lambda: app_update.fetch_latest(UPDATE_REPO, USER_AGENT))
-        self._install_dir = install_dir
-        self._background = Background()
-        self._release: app_update.Release | None = None
-        self._busy = False
+    stateChanged = pyqtSignal(object)     # AppUpdateState
+    bannerChanged = pyqtSignal(str)       # '' for no banner
+    restartReady = pyqtSignal()
 
     version = __version__
     project_url = PROJECT_URL
-    releases_url = f"{PROJECT_URL}/releases" if PROJECT_URL else ""
+    releases_url = PROJECT_URL + "/releases" if PROJECT_URL else ""
 
-    def install_confirmation(self) -> str:
-        r = self._release
-        if r is None:
-            return ""
-        return (f"GPU Dashboard {r.version} will be downloaded from the project's official "
-                f"GitHub releases:\n\n{r.tarball_url}\n\n"
-                "Its SHA-256 checksum is checked against the SHA256SUMS file published with "
-                "the same release before anything is changed. No password is needed.\n\nContinue?")
+    def __init__(self, context, parent=None):
+        """Use the shared `context` (words, settings, update source)."""
+        super().__init__(parent)
+        self._c = context
+        self._w = context.words
+        self._downloader = app_update.Downloader(USER_AGENT)
+        self._background = Background()
+        self._release = None
+        self._busy = False
 
     @property
-    def auto_check(self) -> bool:
-        return self._settings.check_app_updates
+    def auto_check(self):
+        """Return True when the app checks for updates at start."""
+        return self._c.settings.check_app_updates
 
-    def set_auto_check(self, on: bool):
-        self._settings.check_app_updates = on
+    def set_auto_check(self, on):
+        """Switch the start-up check on or off."""
+        self._c.settings.check_app_updates = on
 
     def start(self):
+        """Check now if the person allows checks at start."""
         if self.auto_check:
             self.check()
         else:
-            self.stateChanged.emit(AppUpdateState(
-                "info", "Automatic checks are off. Click “Check now” to look for a new version."))
+            self._emit("info", self._w.t("app_update.auto_off"))
 
     def check(self):
+        """Ask GitHub for the latest version, in the background."""
         if self._busy:
             return
         if not UPDATE_REPO:
-            self.stateChanged.emit(AppUpdateState(
-                "info", "App updates aren't set up yet: this copy doesn't know which GitHub "
-                        "project to check (UPDATE_REPO in gpu_dashboard/__init__.py)."))
+            self._emit("info", self._w.t("app_update.not_set_up"))
             return
         self._busy = True
-        self.stateChanged.emit(AppUpdateState("busy", "Looking for a new version…"))
+        self._emit("busy", self._w.t("app_update.checking"))
         self._background.run(self._fetch, self._on_checked)
 
+    def install_confirmation(self):
+        """Return the "are you sure?" text naming the exact download."""
+        if self._release is None:
+            return ""
+        return self._w.t("app_update.confirm",
+                         version=self._release.version,
+                         url=self._release.tarball_url)
+
     def install(self):
-        target = self._install_dir()
+        """Download, verify and install the new version."""
+        target = self._c.install_dir()
         if self._release is None or self._busy:
             return
         if target is None:
-            self.stateChanged.emit(AppUpdateState(
-                "info", "This copy wasn't installed with install.sh, so it can't update "
-                        "itself. Download the new version from the project page.",
-                new_version=self._release.version, page_url=self._release.page_url))
+            self._emit("info", self._w.t("app_update.not_managed"))
             return
         self._busy = True
         release = self._release
-        self.stateChanged.emit(AppUpdateState("busy", f"Downloading version {release.version}…",
-                                              new_version=release.version))
-        self._background.run(lambda: app_update.install_release(release, target, USER_AGENT),
-                             self._on_installed)
+        LOG.info("Installing app version %s from %s", release.version,
+                 release.tarball_url)
+        self._emit("busy", self._w.t("app_update.downloading",
+                                     version=release.version))
+        self._background.run(
+            lambda: app_update.install_release(release, target,
+                                               self._downloader),
+            self._on_installed)
 
     def restart_app(self):
-        env = dict(os.environ)
-        root = self._install_dir()
+        """Start the new version and close this one."""
+        environment = QProcessEnvironment.systemEnvironment()
+        root = self._c.install_dir()
         if root is not None:
-            env["PYTHONPATH"] = str(root)
-        qenv = QProcessEnvironment()
-        for key, value in env.items():
-            qenv.insert(key, value)
+            environment.insert("PYTHONPATH", str(root))
         process = QProcess()
         process.setProgram(sys.executable)
         process.setArguments(["-m", "gpu_dashboard"])
-        process.setProcessEnvironment(qenv)
+        process.setProcessEnvironment(environment)
+        process.setWorkingDirectory(os.path.expanduser("~"))
         process.startDetached()
         QApplication.quit()
 
-    # ---- results -----------------------------------------------------------------
+    def _fetch(self):
+        """Return the latest Release from the configured source."""
+        if self._c.fetch_release is not None:
+            return self._c.fetch_release()
+        return app_update.fetch_latest(UPDATE_REPO, self._downloader)
 
     def _on_checked(self, result):
+        """Publish the outcome of an update check."""
         self._busy = False
         if isinstance(result, Exception):
-            self.stateChanged.emit(AppUpdateState(
-                "info", "Couldn't reach GitHub to check for a new version "
-                        "(no internet, or no release published yet)."))
+            LOG.warning("App update check failed: %s", result)
+            self._emit("info", self._w.t("app_update.unreachable"))
             return
-        if result is None or not app_update.is_newer(result.version, __version__):
+        if result is None or not app_update.is_newer(result.version,
+                                                     __version__):
             self._release = None
             self.bannerChanged.emit("")
-            self.stateChanged.emit(AppUpdateState("good", f"You have the latest version ({__version__})."))
+            self._emit("good", self._w.t("app_update.latest",
+                                         version=__version__))
             return
         self._release = result
-        self.bannerChanged.emit(f"GPU Dashboard {result.version} is available")
+        self.bannerChanged.emit(self._w.t("app_update.banner",
+                                          version=result.version))
         self.stateChanged.emit(AppUpdateState(
-            "warning", f"Version {result.version} is available (you have {__version__}).",
-            can_install=True, new_version=result.version, notes=result.notes,
-            page_url=result.page_url))
+            "warning", self._w.t("app_update.available",
+                                 version=result.version,
+                                 current=__version__),
+            True, result.notes.strip()))
 
     def _on_installed(self, result):
+        """Publish the outcome of an installation."""
         self._busy = False
+        if isinstance(result, app_update.UpdateError):
+            LOG.error("App update refused: %s", result.key)
+            self._emit("critical", self._w.t(result.key), True)
+            return
         if isinstance(result, Exception):
-            self.stateChanged.emit(AppUpdateState(
-                "critical", f"The update didn't install: {result}",
-                can_install=True, new_version=self._release.version if self._release else ""))
+            LOG.error("App update failed: %s", result)
+            self._emit("critical", self._w.t("app_update.error.other"),
+                       True)
             return
         self.bannerChanged.emit("")
-        self.stateChanged.emit(AppUpdateState(
-            "good", "Updated. Restart GPU Dashboard to start the new version."))
+        self._emit("good", self._w.t("app_update.installed"))
         self.restartReady.emit()
+
+    def _emit(self, level, message, can_install=False):
+        """Publish an AppUpdateState."""
+        self.stateChanged.emit(AppUpdateState(level, message, can_install))
