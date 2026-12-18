@@ -36,6 +36,52 @@ class InstalledDriver:
 
 
 @dataclass(frozen=True)
+class PackageSource:
+    """Where a driver package comes from: who made it, who packaged and signed it,
+    and the server or repository it's downloaded from."""
+    package: str
+    packaged_by: str = ""
+    location: str = ""              # URL or repository name
+    section: str = ""               # e.g. "resolute-updates/restricted"
+    official: bool | None = None    # None = couldn't tell
+    note: str = ""
+    made_by: str = "NVIDIA"
+
+    @property
+    def where(self) -> str:
+        if not self.location:
+            return "Couldn't be determined"
+        return f"{self.location}  ({self.section})" if self.section else self.location
+
+
+def parse_apt_sources(text: str) -> list[tuple[str, str]]:
+    """From `apt-cache policy <pkg>`, the (url, section) pairs that offer the candidate version."""
+    candidate = parse_apt_candidate(text)
+    found, current, in_table = [], None, False
+    for line in text.splitlines():
+        if "Version table:" in line:
+            in_table = True
+            continue
+        if not in_table:
+            continue
+        version = re.match(r"^\s*(?:\*\*\*\s+)?(\S+)\s+-?\d+\s*$", line)
+        if version:
+            current = version.group(1)
+            continue
+        source = re.match(r"^\s+-?\d+\s+(\S+://\S+)\s+(\S+)", line)
+        if source and current == candidate:
+            found.append((source.group(1), source.group(2)))
+    return found
+
+
+def parse_repo_field(text: str) -> str:
+    """Repository name from `dnf info` (dnf4 or dnf5) or `pacman -Si`."""
+    match = re.search(r"^(?:From repository|From repo|Repository|Repo)\s*:\s*(\S+)",
+                      text, re.MULTILINE)
+    return match.group(1) if match else ""
+
+
+@dataclass(frozen=True)
 class CheckResult:
     message: str
     recommended: str = ""
@@ -43,7 +89,8 @@ class CheckResult:
 
 class DriverBackend(ABC):
     label = "Unknown"                 # shown in the window, e.g. "Ubuntu (ubuntu-drivers)"
-    source = "–"                      # where the driver packages are downloaded from
+    source = "–"                      # general description of where drivers come from
+    packaged_by = ""                  # who builds and signs the driver package
     can_update = True
 
     def __init__(self, runner: Callable[[list[str]], CommandResult] = run):
@@ -74,6 +121,14 @@ class DriverBackend(ABC):
 
     def update_description(self, current: InstalledDriver) -> str:
         return "This will update your NVIDIA driver."
+
+    def target_package(self, current: InstalledDriver, recommended: str = "") -> str:
+        """The package an update would download."""
+        return current.package
+
+    def package_source(self, package: str) -> PackageSource:
+        """Look up where `package` would be downloaded from (no root needed)."""
+        return PackageSource(package, self.packaged_by, self.source)
 
     def busy_message(self, log: str) -> str | None:
         """If the log shows another program holds the package lock, say so."""
@@ -114,6 +169,27 @@ class _AptMixin:
                     "updates. Close it, wait a minute and try again.")
         return None
 
+    official_hosts: tuple[str, ...] = ()
+
+    def package_source(self, package: str) -> PackageSource:
+        if not package:
+            return PackageSource(package, self.packaged_by)
+        sources = parse_apt_sources(self._run(["apt-cache", "policy", package]).stdout)
+        if not sources:
+            return PackageSource(package, self.packaged_by,
+                                 note="Not found in your package lists. Open Discover once to "
+                                      "refresh them, then check again.")
+        url, section = sources[0]
+        host = re.sub(r"^\S+://", "", url).split("/")[0].lower()
+        if "launchpad" in host and "ppa" in host:
+            return PackageSource(package, "a third-party PPA on Launchpad", url, section, False,
+                                 "This is a PPA, not your distribution's official archive. "
+                                 "Only use it if you added it on purpose.")
+        official = any(host == h or host.endswith("." + h) for h in self.official_hosts)
+        note = "" if official else ("This server isn't one of the official archive's own "
+                                    "addresses. It may be a mirror you chose in Software Sources.")
+        return PackageSource(package, self.packaged_by, url, section, official, note)
+
     def _installed_apt(self) -> InstalledDriver:
         package, version = _dpkg_nvidia_driver(self._run)
         if not package:
@@ -126,6 +202,11 @@ class UbuntuBackend(_AptMixin, DriverBackend):
     """Ubuntu, Kubuntu, Linux Mint, Pop!_OS, Zorin… – anything with ubuntu-drivers."""
     label = "Ubuntu family (ubuntu-drivers)"
     source = "Your distribution's official Ubuntu package archive (the servers in your Software Sources)"
+    packaged_by = "Ubuntu (Canonical)"
+    official_hosts = ("archive.ubuntu.com", "security.ubuntu.com", "ports.ubuntu.com")
+
+    def target_package(self, current, recommended=""):
+        return recommended or current.package
 
     @classmethod
     def matches(cls, os_info):
@@ -167,6 +248,8 @@ class DebianBackend(_AptMixin, DriverBackend):
     """Debian with the nvidia-driver package from non-free."""
     label = "Debian (apt)"
     source = "Debian's official non-free repository (the servers in /etc/apt/sources.list)"
+    packaged_by = "Debian"
+    official_hosts = ("debian.org",)
 
     @classmethod
     def matches(cls, os_info):
@@ -201,6 +284,16 @@ class FedoraBackend(DriverBackend):
     """Fedora with RPM Fusion's akmod-nvidia."""
     label = "Fedora (RPM Fusion)"
     source = "RPM Fusion's nonfree repository (rpmfusion.org)"
+    packaged_by = "RPM Fusion (rpmfusion.org)"
+
+    def package_source(self, package):
+        package = package or "akmod-nvidia"
+        repo = parse_repo_field(self._run(["dnf", "-q", "info", package]).stdout)
+        official = repo.startswith("rpmfusion-nonfree") if repo else None
+        note = "" if official or not repo else (
+            f"The driver comes from the repository “{repo}”, not RPM Fusion.")
+        location = f"{repo} repository (rpmfusion.org)" if official else repo
+        return PackageSource(package, self.packaged_by, location, "", official, note)
 
     def __init__(self, runner=run, secure_boot: Callable[[], str] | None = None):
         super().__init__(runner)
@@ -262,6 +355,25 @@ class ArchBackend(DriverBackend):
     """Arch, EndeavourOS, Manjaro… Arch only supports updating the whole system."""
     label = "Arch family (pacman)"
     source = "Your distribution's official repositories (the mirrors in /etc/pacman.d/mirrorlist)"
+    packaged_by = "Your distribution (Arch Linux or the Arch-based distro you use)"
+    mirrorlist = "/etc/pacman.d/mirrorlist"
+
+    def package_source(self, package):
+        package = package or "nvidia-utils"
+        repo = parse_repo_field(self._run(["pacman", "-Si", package]).stdout)
+        mirror = ""
+        try:
+            for line in open(self.mirrorlist):
+                match = re.match(r"^\s*Server\s*=\s*(\S+)", line)
+                if match:
+                    mirror = match.group(1).replace("$repo", repo or "extra").replace("$arch", "x86_64")
+                    break
+        except OSError:
+            pass
+        official = repo in ("core", "extra", "multilib") if repo else None
+        location = mirror or (f"the “{repo}” repository" if repo else "")
+        section = f"{repo} repository" if repo and mirror else ""
+        return PackageSource(package, self.packaged_by, location, section, official)
 
     @classmethod
     def matches(cls, os_info):

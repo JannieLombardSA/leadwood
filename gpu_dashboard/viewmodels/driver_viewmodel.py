@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from PyQt6.QtCore import QObject, QProcess, pyqtSignal
 
-from ..models.driver_backends import DriverBackend, InstalledDriver
+from ..models.driver_backends import DriverBackend, InstalledDriver, PackageSource
 from ..models.system import CommandResult, OsInfo, secure_boot_state
 from ..services.process_runner import ProcessRunner
 from .jobs import Background
@@ -38,6 +38,7 @@ class DriverViewModel(QObject):
         self._background = Background()
         self._driver = InstalledDriver()
         self._recommended = ""
+        self._source: PackageSource | None = None
         self._secure_boot = "…"
         self._has_cards = False
         self._updating = False
@@ -77,6 +78,7 @@ class DriverViewModel(QObject):
         if self._backend.update_script(self._driver) is None:
             return None
         return (self._backend.update_description(self._driver) + "\n\n"
+                + self._source_text() + "\n\n"
                 "• Your desktop will ask for your password.\n"
                 "• It can take several minutes. Don't switch off the computer.\n"
                 "• You'll need to restart afterwards.\n\nContinue?")
@@ -139,6 +141,7 @@ class DriverViewModel(QObject):
         label = "Update driver" if self._driver.is_installed else "Install driver"
         self._emit(DriverState(level, title, check.message, self._rows(), can_update, label))
         self.bannerChanged.emit(title if level == "warning" else "")
+        self._look_up_source()
 
     def _on_update_finished(self, exit_code, output):
         self._updating = False
@@ -169,6 +172,28 @@ class DriverViewModel(QObject):
             self._driver = result
             self._emit(replace(self._state, rows=self._rows()))
 
+    def _look_up_source(self):
+        package = self._backend.target_package(self._driver, self._recommended)
+        self._background.run(lambda: self._backend.package_source(package), self._on_source)
+
+    def _on_source(self, result):
+        if isinstance(result, PackageSource):
+            self._source = result
+            self._emit(replace(self._state, rows=self._rows()))
+
+    def _source_text(self) -> str:
+        s = self._source
+        packaged = (s.packaged_by if s and s.packaged_by else self._backend.packaged_by) or "–"
+        lines = ["Where the driver comes from:",
+                 "• Made by NVIDIA",
+                 f"• Packaged and signed by {packaged}",
+                 f"• Downloaded from {s.where if s else self._backend.source}"]
+        if s and s.package:
+            lines.append(f"• Package: {s.package}")
+        if s and s.note:
+            lines.append(f"\n⚠ {s.note}")
+        return "\n".join(lines)
+
     # ---- helpers -------------------------------------------------------------------
 
     def _can_update(self) -> bool:
@@ -180,12 +205,22 @@ class DriverViewModel(QObject):
         return (
             ("System", self._os.name),
             ("Update method", self._backend.label),
-            ("Drivers are downloaded from", self._backend.source),
             ("Secure Boot", self._secure_boot),
             ("Installed", f"{d.package}  ({d.version})" if d.is_installed else "No NVIDIA driver package"),
             ("Newest release of it", d.available_version or "–"),
             ("Recommended for your card", self._recommended or "–"),
-        )
+        ) + self._source_rows()
+
+    def _source_rows(self) -> tuple[tuple[str, str], ...]:
+        s = self._source
+        packaged = (s.packaged_by if s and s.packaged_by else self._backend.packaged_by) or "–"
+        rows = [("Driver made by", "NVIDIA"),
+                ("Packaged and signed by", packaged),
+                ("Downloaded from", s.where if s else "Looking up…")]
+        rows.append(("Driver package", s.package if s and s.package else "–"))
+        rows.append(("Source check", "–" if s is None else s.note or (
+            "Official distribution source ✓" if s.official else "Couldn't confirm")))
+        return tuple(rows)
 
     def _emit(self, state: DriverState):
         self._state = replace(state, can_update=state.can_update and self._can_update())

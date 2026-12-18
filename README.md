@@ -45,11 +45,22 @@ GPU Dashboard downloads two kinds of things. Both come only from these places:
 | What | Where it comes from | How it's checked |
 |---|---|---|
 | **The app itself** and its updates | This repository's GitHub releases only: <https://github.com/JannieLombardSA/gpu-dashboard/releases> | Each release ships a `SHA256SUMS` file. The app refuses an update whose checksum doesn't match, and changes nothing. |
-| **NVIDIA drivers** | Your Linux distribution's own official repositories, using its own package manager (see the table below). Never nvidia.com or any third-party site. | Your package manager's normal signature checks (apt, dnf or pacman). |
+| **NVIDIA drivers** | Made by NVIDIA, packaged and signed by your Linux distribution, and downloaded from your distribution's own official repositories with its own package manager (see the table below). Never nvidia.com's `.run` installer or a random website. | Your package manager's normal signature checks (apt, dnf or pacman). |
 
-The app shows these sources on screen as well: the **Driver** page lists where drivers are
-downloaded from, and **Settings & about** shows the exact GitHub address, including in
-the "Update GPU Dashboard?" question before anything is downloaded.
+The app shows the real sources on screen, looked up on your own computer rather than
+just described:
+
+- **Driver page** shows who made the driver (NVIDIA), who packaged and signed it
+  (e.g. Ubuntu (Canonical), Debian, RPM Fusion, Arch Linux), the exact server it will be
+  downloaded from (e.g. `http://za.archive.ubuntu.com/ubuntu  (resolute-updates/restricted)`),
+  the package name, and a **Source check** line.
+- **The Source check warns you** if the driver would come from somewhere other than your
+  distribution's official archive. Examples are a third-party PPA you added, or a server
+  that isn't one of the archive's own addresses.
+- **"Update the NVIDIA driver?"** repeats all of this before anything is downloaded.
+- **The update log** (Show details) shows every file as it's downloaded, with its full address.
+- **Settings & about** shows the exact GitHub address app updates come from, and the
+  "Update GPU Dashboard?" question shows the exact download link.
 
 Releases are built automatically by the GitHub workflow in
 [`.github/workflows/release.yml`](.github/workflows/release.yml) from the code you can see

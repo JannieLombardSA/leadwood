@@ -40,6 +40,13 @@ The only official source of GPU Dashboard is
 place the app's built-in updater downloads from. If you got the app anywhere else, delete
 it and download it again from here.
 
+## Where the NVIDIA driver comes from
+
+The app never downloads drivers from websites. When you click **Update driver**, it asks
+your system's own package manager to fetch the driver from your distribution's official
+repositories. The **Driver** page shows the exact server and who packaged and signed the
+driver, and warns you if it would come from anywhere unofficial.
+
 ## Updating
 
 You don't need to download again. When a new version comes out, a yellow bar

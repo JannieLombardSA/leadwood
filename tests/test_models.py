@@ -264,3 +264,70 @@ class AppUpdateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+APT_POLICY = """nvidia-driver-595-open:
+  Installed: (none)
+  Candidate: 595.71.05-0ubuntu1
+  Version table:
+     595.71.05-0ubuntu1 500
+        500 http://za.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64 Packages
+     595.58.03-0ubuntu1 500
+        500 http://za.archive.ubuntu.com/ubuntu resolute/restricted amd64 Packages
+"""
+
+APT_POLICY_PPA = """nvidia-driver-610-open:
+  Installed: 580.95.05-0ubuntu1
+  Candidate: 610.43.03-0ubuntu0~gpu26.04.1
+  Version table:
+     610.43.03-0ubuntu0~gpu26.04.1 500
+        500 https://ppa.launchpadcontent.net/graphics-drivers/ppa/ubuntu resolute/main amd64 Packages
+ *** 580.95.05-0ubuntu1 100
+        100 /var/lib/dpkg/status
+"""
+
+
+class DriverSourceTests(unittest.TestCase):
+    def test_apt_source_of_candidate_version(self):
+        self.assertEqual(db.parse_apt_sources(APT_POLICY),
+                         [("http://za.archive.ubuntu.com/ubuntu", "resolute-updates/restricted")])
+
+    def test_ubuntu_official_archive(self):
+        backend = db.UbuntuBackend(FakeRunner({("apt-cache",): CommandResult(0, APT_POLICY)}))
+        src = backend.package_source("nvidia-driver-595-open")
+        self.assertTrue(src.official)
+        self.assertEqual(src.packaged_by, "Ubuntu (Canonical)")
+        self.assertEqual(src.made_by, "NVIDIA")
+        self.assertIn("za.archive.ubuntu.com", src.where)
+
+    def test_ppa_is_flagged(self):
+        backend = db.UbuntuBackend(FakeRunner({("apt-cache",): CommandResult(0, APT_POLICY_PPA)}))
+        src = backend.package_source("nvidia-driver-610-open")
+        self.assertFalse(src.official)
+        self.assertIn("PPA", src.note)
+
+    def test_unknown_mirror_is_explained_not_blocked(self):
+        text = APT_POLICY.replace("za.archive.ubuntu.com", "mirror.example.co.za")
+        src = db.UbuntuBackend(FakeRunner({("apt-cache",): CommandResult(0, text)})).package_source("x")
+        self.assertFalse(src.official)
+        self.assertIn("mirror", src.note)
+
+    def test_ubuntu_targets_the_recommended_package(self):
+        backend = db.UbuntuBackend(FakeRunner({}))
+        current = db.InstalledDriver("nvidia-driver-580-open", "1")
+        self.assertEqual(backend.target_package(current, "nvidia-driver-595-open"), "nvidia-driver-595-open")
+
+    def test_fedora_repo(self):
+        runner = FakeRunner({("dnf",): CommandResult(0, "Name         : akmod-nvidia\nFrom repo    : rpmfusion-nonfree-updates\n")})
+        src = db.FedoraBackend(runner, secure_boot=lambda: "disabled").package_source("akmod-nvidia")
+        self.assertTrue(src.official)
+        self.assertIn("rpmfusion", src.where)
+
+    def test_arch_repo_and_mirror(self):
+        with tempfile.NamedTemporaryFile("w", suffix="mirrorlist", delete=False) as f:
+            f.write("## South Africa\n#Server = https://old/$repo/os/$arch\nServer = https://mirror.ac.za/archlinux/$repo/os/$arch\n")
+        backend = db.ArchBackend(FakeRunner({("pacman",): CommandResult(0, "Repository      : extra\nName            : nvidia-utils\n")}))
+        backend.mirrorlist = f.name
+        src = backend.package_source("nvidia-utils")
+        self.assertTrue(src.official)
+        self.assertEqual(src.location, "https://mirror.ac.za/archlinux/extra/os/x86_64")
