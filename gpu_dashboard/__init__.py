@@ -5,7 +5,7 @@ Copyright (C) 2026 Jan Louis Lombard.
 Licensed under the GNU General Public License v3.0 or later.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 APP_ID = "gpu-dashboard"
 
 # Where the app looks for new versions: GitHub "owner/repository".

@@ -344,5 +344,7 @@
   "panel_settings.no_tray": "This desktop has no system tray, so the icon can't be shown.",
   "tray.open": "Open GPU Dashboard",
   "tray.quit": "Quit",
-  "tray.tooltip": "{title}\n{figures}"
+  "tray.tooltip": "{title}\n{figures}",
+  "menu.generic": "Graphics card monitor",
+  "menu.comment": "See your graphics card's temperature, load and details, and keep its driver up to date"
 }

@@ -1,8 +1,8 @@
 // GPU Dashboard panel widget for KDE Plasma 6.
 // Runs the panel reader every few seconds and shows its text. All words
 // come from the reader (the app's words file); colours come from the
-// Plasma theme. @READER@, @OPENER@ and @INTERVAL@ are filled in when
-// GPU Dashboard installs the widget.
+// Plasma theme. GPU Dashboard fills in the reader and opener commands
+// and the update interval when it installs the widget.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
@@ -13,7 +13,7 @@ import org.kde.kirigami as Kirigami
 PlasmoidItem {
     id: root
 
-    property string shown: "…"
+    property string shown: ""
     property string level: "good"
     readonly property string readerCommand: @READER@
     readonly property string openerCommand: @OPENER@
@@ -39,18 +39,25 @@ PlasmoidItem {
         connectedSources: []
         onNewData: function (source, data) {
             disconnectSource(source);
-            if (source !== root.readerCommand) {
-                return;
+            if (source === root.readerCommand) {
+                root.showReading(data);
             }
-            try {
-                const reading = JSON.parse(data["stdout"]);
-                root.shown = reading.text;
-                root.level = reading.level;
-                root.toolTipMainText = reading.title;
-                root.toolTipSubText = reading.tooltip;
-            } catch (error) {
-                root.shown = "…";
-            }
+        }
+    }
+
+    // Show one reading; if the reader failed, show a dash and put its
+    // error in the tooltip so the problem can be seen by hovering.
+    function showReading(data) {
+        try {
+            const reading = JSON.parse(data["stdout"]);
+            root.shown = reading.text;
+            root.level = reading.level;
+            root.toolTipMainText = reading.title;
+            root.toolTipSubText = reading.tooltip;
+        } catch (error) {
+            root.shown = "–";
+            root.level = "good";
+            root.toolTipSubText = (data["stderr"] || String(error)).trim();
         }
     }
 
@@ -62,15 +69,33 @@ PlasmoidItem {
         onTriggered: runner.connectSource(root.readerCommand)
     }
 
+    // The app's icon is always shown, so the widget can never be an
+    // invisible gap on the panel; the figures follow it once read.
     compactRepresentation: MouseArea {
-        Layout.minimumWidth: label.implicitWidth + Kirigami.Units.smallSpacing * 2
+        implicitWidth: row.implicitWidth + Kirigami.Units.smallSpacing * 2
+        implicitHeight: row.implicitHeight
+        Layout.minimumWidth: implicitWidth
+        Layout.preferredWidth: implicitWidth
+        hoverEnabled: true
         onClicked: runner.connectSource(root.openerCommand)
 
-        PlasmaComponents.Label {
-            id: label
+        RowLayout {
+            id: row
             anchors.centerIn: parent
-            text: root.shown
-            color: root.levelColour()
+            spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.Icon {
+                source: "gpu-dashboard"
+                fallback: "video-display"
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+            }
+
+            PlasmaComponents.Label {
+                text: root.shown
+                visible: root.shown !== ""
+                color: root.levelColour()
+            }
         }
     }
 }

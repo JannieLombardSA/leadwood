@@ -78,9 +78,13 @@ class PlasmaWidget:
         return result.returncode == 0
 
     def _evaluate(self, script):
-        """Run a Plasma desktop script; return True on success."""
+        """Run a Plasma desktop script; return True on success.
+
+        --print-reply waits for Plasma's answer, so a script Plasma
+        refuses is reported as a failure, not taken as done.
+        """
         result = self._run([
-            "dbus-send", "--session", "--type=method_call",
+            "dbus-send", "--session", "--print-reply",
             "--dest=org.kde.plasmashell", "/PlasmaShell",
             "org.kde.PlasmaShell.evaluateScript", "string:" + script])
         return result.returncode == 0

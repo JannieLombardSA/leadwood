@@ -3,7 +3,7 @@
 WIDGET=io.github.jannielombardsa.gpudashboard
 if command -v kpackagetool6 >/dev/null 2>&1; then
     # Take the panel widget off every panel, then uninstall it.
-    dbus-send --session --type=method_call --dest=org.kde.plasmashell /PlasmaShell \
+    dbus-send --session --print-reply --dest=org.kde.plasmashell /PlasmaShell \
         org.kde.PlasmaShell.evaluateScript "string:panels().forEach(function (p) { p.widgets().forEach(function (w) { if (w.type == '$WIDGET') { w.remove(); } }); });" \
         >/dev/null 2>&1 || true
     kpackagetool6 -t Plasma/Applet -r "$WIDGET" >/dev/null 2>&1 || true

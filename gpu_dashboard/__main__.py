@@ -8,6 +8,8 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
 from . import APP_ID, __version__
+from .models.app_update import managed_install_dir
+from .models.desktop_entry import MenuWords, refresh_entry
 from .models.driver_backends import pick_backends
 from .models.gpu import GpuService
 from .models.system import OsInfo
@@ -48,6 +50,20 @@ def build_view_models(context):
         PanelViewModel(context))
 
 
+def refresh_menu(words):
+    """Bring the application-menu entry up to date after an update."""
+    app_dir = managed_install_dir()
+    if app_dir is None:
+        return
+    try:
+        if refresh_entry(MenuWords(words.t("app.name"),
+                                   words.t("menu.generic"),
+                                   words.t("menu.comment")), app_dir):
+            LOG.info("Application menu entry updated")
+    except OSError as error:
+        LOG.warning("Couldn't update the menu entry: %s", error)
+
+
 def main():
     """Start the app and return its exit code."""
     setup_logging()
@@ -61,6 +77,7 @@ def main():
         app.setWindowIcon(QIcon(str(ICON_FILE)))
     words = Words()
     app.setApplicationName(words.t("app.name"))
+    refresh_menu(words)
     theme = Theme()
     theme.apply(app)
     os_info = OsInfo.current()

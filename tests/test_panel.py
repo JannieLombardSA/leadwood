@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from gpu_dashboard.models.desktop_entry import MenuWords, refresh_entry
 from gpu_dashboard.models.panel import (
     DEFAULT_FIGURES, PanelConfig, load_config, save_config,
 )
@@ -87,6 +88,20 @@ class PlasmaWidgetTest(unittest.TestCase):
                              ok("")})
         PlasmaWidget(runner).install(COMMANDS)
         self.assertEqual(runner.calls[1][3], "-u")
+
+
+class MenuEntryTest(unittest.TestCase):
+    """The application-menu entry after an update."""
+
+    def test_old_name_is_replaced_once(self):
+        """An old entry is rewritten; an up-to-date one is left alone."""
+        words = MenuWords("GPU Dashboard", "Graphics card monitor", "See")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "gpu-dashboard.desktop"
+            path.write_text("[Desktop Entry]\nName=GPU Dashboard for NVIDIA\n")
+            self.assertTrue(refresh_entry(words, "/app", path))
+            self.assertIn("Name=GPU Dashboard\n", path.read_text())
+            self.assertFalse(refresh_entry(words, "/app", path))
 
 
 if __name__ == "__main__":

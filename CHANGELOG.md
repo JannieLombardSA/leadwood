@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1
+
+- Panel widget: always shows the GPU Dashboard icon, so it can't be an empty gap
+  on the panel; if the figures can't be read, hovering shows why.
+- The app now checks that Plasma really added the widget, instead of assuming it.
+- The application menu shows the new name after an update (it kept the old
+  "GPU Dashboard for NVIDIA" name before).
+
 ## 0.3.0
 
 - Renamed to **GPU Dashboard**: now works with **AMD and Intel** graphics as well as
