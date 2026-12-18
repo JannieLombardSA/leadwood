@@ -15,11 +15,13 @@ from ..models.system import prime_mode, secure_boot_state
 class AppContext:
     """The shared services and models the ViewModels use."""
 
-    words: object
-    settings: object
-    os_info: object
-    gpu_service: object
-    backends: dict
+    words: object         # the Words service
+    settings: object      # the Settings service
+    os_info: object       # the OsInfo of this computer
+    gpu_service: object   # the GpuService that reads the cards
+    backends: dict        # {"nvidia": backend, "mesa": backend}
+    # The parts below are functions, so tests and previews can pass
+    # pretend ones instead of asking GitHub or the firmware.
     fetch_release: Callable = None          # None: ask GitHub
     install_dir: Callable = managed_install_dir
     secure_boot: Callable = secure_boot_state

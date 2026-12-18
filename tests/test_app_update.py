@@ -16,16 +16,37 @@ class FakeDownloader:
     """Serves fixed bytes for fixed addresses."""
 
     def __init__(self, files):
-        """Serve `files` ({url: bytes})."""
+        """Set up the pretend downloads.
+
+        Arguments:
+        files -- {url: bytes}
+        """
         self.files = files
 
     def get(self, url, timeout=0):
-        """Return the bytes for `url`."""
+        """Answer a download, as Downloader.get would.
+
+        Arguments:
+        url -- the address
+        timeout -- ignored
+
+        Returns:
+        The bytes for that address.
+        """
         return self.files[url]
 
 
 def make_release(version, damaged=False):
-    """Return a Release and a downloader serving it."""
+    """Build a small pretend release.
+
+    Arguments:
+    version -- its version, e.g. "9.9.9"
+    damaged -- True publishes a wrong checksum, to test that the
+               download is refused
+
+    Returns:
+    (the Release, a FakeDownloader serving its files).
+    """
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
         data = f'__version__ = "{version}"\n'.encode()
@@ -44,7 +65,15 @@ def make_release(version, damaged=False):
 
 
 def installed_copy(folder, version):
-    """Create an installed app folder holding `version`."""
+    """Create a pretend installed copy.
+
+    Arguments:
+    folder -- the install folder
+    version -- the version it holds
+
+    Returns:
+    The path of its __init__.py.
+    """
     package = Path(folder) / "gpu_dashboard"
     package.mkdir()
     (package / "__init__.py").write_text(f'__version__ = "{version}"\n')

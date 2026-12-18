@@ -19,6 +19,8 @@ from .panel_text import panel_reading
 
 LOG = logging.getLogger(__name__)
 MS_PER_SECOND = 1000
+# (figure, words key of its name), for the Settings check boxes; the
+# same names as the Overview tiles.
 FIGURE_WORDS = (("temp", "tile.temp.title"), ("util", "tile.load.title"),
                 ("memory", "tile.memory.title"),
                 ("power", "tile.power.title"),
@@ -34,7 +36,12 @@ class PanelViewModel(QObject):
     cardsChanged = pyqtSignal(object)    # tuple of (slot, name)
 
     def __init__(self, context, parent=None):
-        """Use the shared `context`; `parent` is the Qt owner."""
+        """Set up the panel setting.
+
+        Arguments:
+        context -- the shared AppContext
+        parent -- the Qt object that owns it
+        """
         super().__init__(parent)
         self._ctx = context
         self._w = context.words
@@ -45,23 +52,40 @@ class PanelViewModel(QObject):
 
     @property
     def enabled(self):
-        """Return True when the panel widget is switched on."""
+        """Tell whether the panel widget is switched on.
+
+        Returns:
+        True or False.
+        """
         return self._ctx.settings.panel_enabled
 
     @property
     def start_at_login(self):
-        """Return True when the tray icon starts at login."""
+        """Tell whether the tray icon starts at login.
+
+        Returns:
+        True or False.
+        """
         return self._ctx.settings.panel_login
 
     @property
     def note(self):
-        """Return the sentence saying what the panel widget does here."""
+        """Explain what the panel widget does on this desktop.
+
+        Returns:
+        The Plasma-widget explanation on KDE, the tray-icon one
+        elsewhere.
+        """
         key = ("panel_settings.note_plasma" if self.plasma
                else "panel_settings.note_tray")
         return self._w.t(key)
 
     def figure_choices(self):
-        """Return (key, title, chosen) for each figure."""
+        """List the figures for the Settings check boxes.
+
+        Returns:
+        A list of (figure, its name, whether it is chosen).
+        """
         return [(key, self._w.t(word), key in self.config.figures)
                 for key, word in FIGURE_WORDS]
 
@@ -79,7 +103,11 @@ class PanelViewModel(QObject):
             self.trayChanged.emit(True)
 
     def set_enabled(self, on):
-        """Switch the panel widget on or off."""
+        """Switch the panel widget on or off.
+
+        Arguments:
+        on -- True to show it
+        """
         self._ctx.settings.panel_enabled = on
         if self.plasma:
             self._plasma_switch(on)
@@ -89,23 +117,46 @@ class PanelViewModel(QObject):
                                 if on else "")
 
     def set_figure(self, key, on):
-        """Add figure `key` to the panel, or take it off."""
+        """Add a figure to the panel, or take it off.
+
+        The chosen figures are rebuilt in PANEL_FIGURES order, so the
+        panel's order doesn't depend on the order of the clicks.
+
+        Arguments:
+        key -- the figure, e.g. "power"
+        on -- True to show it
+        """
         chosen = [k for k in PANEL_FIGURES
                   if (k == key and on)
                   or (k != key and k in self.config.figures)]
         self._save(PanelConfig(tuple(chosen), self.config.card))
 
     def set_card(self, slot):
-        """Show the card at PCI `slot` on the panel."""
+        """Choose which card the panel shows.
+
+        Arguments:
+        slot -- the card's PCI slot
+        """
         self._save(PanelConfig(self.config.figures, slot))
 
     def set_start_at_login(self, on):
-        """Start the tray icon at login, or stop doing so."""
+        """Start the tray icon at login, or stop doing so.
+
+        Arguments:
+        on -- True to start at login
+        """
         self._ctx.settings.panel_login = on
         set_autostart(self._w.t("app.name"), on)
 
     def take_cards(self, gpus):
-        """Pass the latest cards to the settings card and tray icon."""
+        """Pass the latest reading to the Settings card and tray icon.
+
+        The Plasma widget reads the cards itself, so only the tray
+        needs the figures from here.
+
+        Arguments:
+        gpus -- the GpuInfo of every card
+        """
         self.cardsChanged.emit(tuple((g.slot, display_name(self._w, g))
                                      for g in gpus))
         if self.enabled and not self.plasma:
@@ -113,12 +164,26 @@ class PanelViewModel(QObject):
                 panel_reading(self._w, gpus, self.config))
 
     def _save(self, config):
-        """Remember `config`; the widget reads it on its next update."""
+        """Keep and save new panel choices.
+
+        The Plasma widget's reader loads the file on every reading,
+        so changes appear on the panel within one refresh.
+
+        Arguments:
+        config -- the new PanelConfig
+        """
         self.config = config
         save_config(config)
 
     def _plasma_switch(self, on):
-        """Install and add the Plasma widget, or remove it."""
+        """Install and add the Plasma widget, or remove it.
+
+        Both run in the background: kpackagetool6 and Plasma can take
+        a moment and the window must not freeze.
+
+        Arguments:
+        on -- True to add it, False to remove it
+        """
         if not on:
             self._jobs.run(self._widget.remove, self._on_removed)
             return
@@ -127,7 +192,12 @@ class PanelViewModel(QObject):
         self._jobs.run(self._install, self._on_installed)
 
     def _install(self):
-        """Install the widget and add it; return the outcome's key."""
+        """Install the widget and add it to the panel (in the background).
+
+        Returns:
+        The words key describing the outcome: added; installed but
+        not added (the person can add it by hand); or failed.
+        """
         if not self._widget.install(self._commands()):
             return "panel_settings.failed"
         if not self._widget.add_to_panel():
@@ -135,14 +205,23 @@ class PanelViewModel(QObject):
         return "panel_settings.added"
 
     def _commands(self):
-        """Return what the Plasma widget runs, and how often."""
+        """Build what the Plasma widget runs, and how often.
+
+        Returns:
+        WidgetCommands: the reader, the opener, and the app's refresh
+        rate in milliseconds.
+        """
         seconds = self._ctx.settings.refresh_seconds
         return WidgetCommands(launch_command("gpu_dashboard.panel_cli"),
                               launch_command("gpu_dashboard"),
                               seconds * MS_PER_SECOND)
 
     def _on_installed(self, result):
-        """Show how installing the widget went."""
+        """Show how installing the widget went.
+
+        Arguments:
+        result -- the outcome's words key, or an Exception
+        """
         key = result
         if isinstance(result, Exception):
             LOG.error("Panel widget install failed: %s", result)
@@ -151,5 +230,9 @@ class PanelViewModel(QObject):
         self.statusChanged.emit(self._w.t(key))
 
     def _on_removed(self, _result):
-        """Say the widget has been taken off the panel."""
+        """Say the widget has been taken off the panel.
+
+        Arguments:
+        _result -- not used
+        """
         self.statusChanged.emit(self._w.t("panel_settings.removed"))

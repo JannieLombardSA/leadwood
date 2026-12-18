@@ -11,12 +11,51 @@ while it finds a problem.
 | Rule | Where it applies |
 |---|---|
 | PEP 8 layout, lines of at most 79 characters | every Python file |
-| A docstring on every module, class and function (PEP 257) | every Python file |
+| A description on every module, class and function (PEP 257) | every Python file |
+| Every function's description lists each argument (`Arguments:`, as `name -- what it is`) and what it gives back (`Returns:`) | every Python file |
+| Every regular expression has a comment with an example of what it matches | every Python file |
 | At most 3 parameters per function; more go in one object | e.g. `AppContext`, `WidgetCommands` |
 | No conditional expression inside another; blocks nested at most 3 deep | every function |
 | A parameter is never given a new value inside its function | every function |
 | No colour values in code | colours live only in `resources/style/tokens.json` |
 | No sentences in ViewModels or Views; every words key exists and is used | words live only in `resources/lang/en-GB.json` |
+
+## Commenting
+
+The project follows the commenting standard in the LL coding standard,
+for every language (Python, QML, shell):
+
+- **Every file** starts with a description of what it is for.
+- **Every function, method and class** says what it does, every
+  argument (with its unit, and what None means) and what it returns,
+  including when something is missing or fails.
+- **Comments explain why**, not what: every constant and magic number
+  (where its value comes from), every regular expression (an example of
+  what it matches), example lines of the command output the code reads,
+  workarounds and the problem they avoid, and any order that matters.
+- **Comments are kept true**: changed in the same commit as the code.
+
+The first three points are enforced by `tools/check_standard.py`; the
+rest is checked in review.
+
+Example:
+
+```python
+def read_number(path, scale=1.0):
+    """Read a number from a kernel file and convert its unit.
+
+    The kernel writes whole numbers in small units (thousandths of a
+    degree, microwatts), so `scale` turns them into everyday units.
+
+    Arguments:
+    path -- the file to read
+    scale -- what to divide by, e.g. 1000 for millidegrees to °C
+
+    Returns:
+    The number divided by `scale`, or None if the file is missing or
+    doesn't hold a whole number.
+    """
+```
 
 ## Built in by design
 

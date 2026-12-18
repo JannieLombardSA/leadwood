@@ -11,11 +11,16 @@ class PanelCard(Card):
     """Switches the panel widget on and chooses what it shows."""
 
     def __init__(self, ui, panel):
-        """Build the card for the panel ViewModel `panel`."""
+        """Build the card.
+
+        Arguments:
+        ui -- the UiContext
+        panel -- the PanelViewModel
+        """
         super().__init__(ui)
         self._ui = ui
         self._panel = panel
-        self._slots = []
+        self._slots = []        # PCI slots, in the drop-down's order
         w = ui.words
         self.body.addWidget(label(w.t("panel_settings.title"),
                                   "sectionTitle"))
@@ -72,12 +77,22 @@ class PanelCard(Card):
         layout.addWidget(battery)
 
     def _enable_options(self, on):
-        """Let the choices be changed only while the widget is on."""
+        """Let the choices be changed only while the widget is on.
+
+        Arguments:
+        on -- True to allow changes
+        """
         for widget in self._options:
             widget.setEnabled(on)
 
     def show_cards(self, choices):
-        """List the cards: `choices` is a tuple of (slot, name)."""
+        """Fill the card drop-down.
+
+        Arguments:
+        choices -- ((PCI slot, card name), ...); the list is only
+                   rebuilt when the cards change, so a reading doesn't
+                   reset an open drop-down
+        """
         slots = [slot for slot, _ in choices]
         if slots == self._slots:
             return
@@ -91,6 +106,10 @@ class PanelCard(Card):
         self.cards.setEnabled(self._panel.enabled and len(slots) > 1)
 
     def _card_chosen(self, index):
-        """Pass the chosen card to the ViewModel."""
+        """Pass the chosen card to the ViewModel.
+
+        Arguments:
+        index -- the drop-down entry chosen
+        """
         if 0 <= index < len(self._slots):
             self._panel.set_card(self._slots[index])

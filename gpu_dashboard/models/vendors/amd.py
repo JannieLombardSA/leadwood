@@ -15,19 +15,34 @@ from ..system import read_text
 
 MIB = 1024 * 1024
 MICRO = 1_000_000
+# Fan speed is set as a "PWM" value from 0 (off) to 255 (full speed).
 PWM_FULL = 255
-_DPM_LINE = re.compile(r"\d+:\s*(\d+)\s*Mhz", re.IGNORECASE)   # "2: 2589Mhz"
+# One clock level in a pp_dpm_* file: "2: 2589Mhz *" -> 2589
+_DPM_LINE = re.compile(r"\d+:\s*(\d+)\s*Mhz", re.IGNORECASE)
 
 
 class AmdReader:
     """Reads AMD cards (amdgpu) from /sys."""
 
     def __init__(self, sys_root):
-        """Read PCI devices under `sys_root`/bus/pci/devices."""
+        """Set up the reader.
+
+        Arguments:
+        sys_root -- the folder of the kernel's /sys files
+        """
         self._pci = sys_root / "bus" / "pci" / "devices"
 
     def read(self, card, live):
-        """Return the GpuInfo for one AMD card."""
+        """Read one AMD card.
+
+        Arguments:
+        card -- the PciCard
+        live -- False reads only what doesn't change (name, driver,
+                VBIOS), so a sleeping laptop chip isn't woken
+
+        Returns:
+        The GpuInfo.
+        """
         device = self._pci / card.slot
         base = {"slot": card.slot, "vendor": "amd", "name": card.name,
                 "kernel_driver": bound_driver(device),
@@ -38,7 +53,14 @@ class AmdReader:
 
 
 def _live_figures(device):
-    """Return the live figures of an AMD card as GpuInfo fields."""
+    """Read the figures that change from moment to moment.
+
+    Arguments:
+    device -- the card's folder under /sys/bus/pci/devices
+
+    Returns:
+    A dict of GpuInfo field names and values.
+    """
     hwmon = find_hwmon(device)
     temps = hwmon_temperatures(hwmon)
     gen, width, gen_max, width_max = pcie_link(device)
@@ -47,6 +69,9 @@ def _live_figures(device):
         "mem_used": _whole(device / "mem_info_vram_used", MIB),
         "util_gpu": _whole(device / "gpu_busy_percent"),
         "util_mem": _whole(device / "mem_busy_percent"),
+        # amdgpu names its sensors: "edge" is the chip's surface (the
+        # usual figure), "junction" its hottest point. Older cards only
+        # have one, unnamed sensor, so take whatever comes first.
         "temp": temps.get("edge", next(iter(temps.values()), None)),
         "temp_hotspot": temps.get("junction"),
         "clk_gr_max": _max_clock(device / "pp_dpm_sclk"),
@@ -61,9 +86,19 @@ def _live_figures(device):
 
 
 def _hwmon_figures(hwmon):
-    """Return power, fan, clock and limit figures from amdgpu's hwmon."""
+    """Read power, fan, clock and limit figures from amdgpu's sensors.
+
+    Arguments:
+    hwmon -- the card's hardware-monitor folder, or None
+
+    Returns:
+    A dict of GpuInfo field names and values. Without sensors, only a
+    reason for the missing fan figure.
+    """
     if hwmon is None:
         return {"unavailable": (("fan", "tile.fan.laptop"),)}
+    # Older cards report an average, newer ones (RDNA 3 and later) an
+    # instant reading; use whichever this card has.
     power = (read_number(hwmon / "power1_average", MICRO)
              or read_number(hwmon / "power1_input", MICRO))
     pwm = read_number(hwmon / "pwm1")
@@ -85,12 +120,31 @@ def _hwmon_figures(hwmon):
 
 
 def _whole(path, scale=1):
-    """Return the number in a file divided by `scale`, rounded, or None."""
+    """Read a number from a kernel file as a whole number.
+
+    Arguments:
+    path -- the file to read
+    scale -- what to divide by to get the everyday unit
+
+    Returns:
+    The rounded number, or None if the file can't be read.
+    """
     value = read_number(path, scale)
     return round(value) if value is not None else None
 
 
 def _max_clock(path):
-    """Return the highest clock (MHz) in a pp_dpm_* file, or None."""
+    """Find a card's highest clock speed.
+
+    pp_dpm_sclk (graphics) and pp_dpm_mclk (memory) list every speed
+    level the card can run at, one per line; the * marks the current
+    one.
+
+    Arguments:
+    path -- the pp_dpm_* file
+
+    Returns:
+    The highest level in MHz, or None.
+    """
     clocks = [int(m) for m in _DPM_LINE.findall(read_text(path))]
     return max(clocks) if clocks else None

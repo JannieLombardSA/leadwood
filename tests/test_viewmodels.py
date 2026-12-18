@@ -13,7 +13,14 @@ EMPTY_HISTORY = {f: () for f in ("temp", "util", "memory", "power",
 
 
 def card(**figures):
-    """Return a GpuInfo with `figures` filled in."""
+    """Make a pretend GTX 1650 reading.
+
+    Arguments:
+    **figures -- GpuInfo fields to set or change
+
+    Returns:
+    The GpuInfo.
+    """
     base = {"slot": "0000:01:00.0", "vendor": "nvidia",
             "name": "NVIDIA GeForce GTX 1650", "kernel_driver": "nvidia",
             "live": True}

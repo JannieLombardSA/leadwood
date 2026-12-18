@@ -15,7 +15,9 @@ from ..sysfs import (
 )
 
 MICRO = 1_000_000
-# (current clock, highest clock) files, newest driver (xe) first.
+# (current clock, highest clock) files, newest driver (xe) first. "act"
+# is the actual speed; older kernels only have "cur", the requested one.
+# RP0 is the chip's highest speed.
 CLOCK_FILES = (
     ("tile0/gt0/freq0/act_freq", "tile0/gt0/freq0/rp0_freq"),
     ("tile0/gt0/freq0/cur_freq", "tile0/gt0/freq0/rp0_freq"),
@@ -28,17 +30,35 @@ class IntelReader:
     """Reads Intel graphics (i915 or xe) from /sys."""
 
     def __init__(self, sys_root):
-        """Read PCI devices under `sys_root`/bus/pci/devices."""
+        """Set up the reader.
+
+        Arguments:
+        sys_root -- the folder of the kernel's /sys files
+        """
         self._pci = sys_root / "bus" / "pci" / "devices"
-        self._energy = {}           # slot: (microjoules, seconds)
+        # The previous energy reading per chip, for working out power:
+        # {slot: (microjoules, seconds)}.
+        self._energy = {}
+        # A clock that never jumps back (unlike the time of day); the
+        # tests replace it to pretend time has passed.
         self.clock = time.monotonic
 
     def read(self, card, live):
-        """Return the GpuInfo for one Intel chip."""
+        """Read one Intel chip.
+
+        Arguments:
+        card -- the PciCard
+        live -- False reads only the name and driver
+
+        Returns:
+        The GpuInfo.
+        """
         device = self._pci / card.slot
         hwmon = find_hwmon(device)
         base = {"slot": card.slot, "vendor": "intel", "name": card.name,
                 "kernel_driver": bound_driver(device),
+                # Built-in chips have no sensors folder and use the
+                # computer's memory; Arc cards have both of their own.
                 "shared_memory": hwmon is None}
         if not live:
             return GpuInfo(**base)
@@ -53,7 +73,16 @@ class IntelReader:
                        **figures)
 
     def _hwmon_figures(self, slot, hwmon):
-        """Return temperature and power figures from an Arc card."""
+        """Read temperature and power from an Arc card's sensors.
+
+        Arguments:
+        slot -- the card's PCI slot (to remember its energy reading)
+        hwmon -- the hardware-monitor folder, or None
+
+        Returns:
+        A dict of GpuInfo field names and values; empty for built-in
+        chips, which have no sensors.
+        """
         if hwmon is None:
             return {}
         temps = hwmon_temperatures(hwmon)
@@ -65,7 +94,20 @@ class IntelReader:
         }
 
     def _power(self, slot, hwmon):
-        """Return watts from the energy used since the last reading."""
+        """Work out the power draw from the energy counter.
+
+        Intel reports a running total of energy used, not power. Power
+        (watts) is energy (joules) per second, so it comes from how much
+        the total grew since the last reading, divided by the seconds
+        between them. The first reading therefore has no power yet.
+
+        Arguments:
+        slot -- the card's PCI slot
+        hwmon -- the hardware-monitor folder
+
+        Returns:
+        The power in watts, or None.
+        """
         energy = read_number(hwmon / "energy1_input")
         if energy is None:
             return None
@@ -78,7 +120,16 @@ class IntelReader:
 
 
 def _clock_figures(device):
-    """Return the current and highest graphics clock (MHz)."""
+    """Read the current and highest graphics clock.
+
+    Arguments:
+    device -- the chip's folder under /sys/bus/pci/devices
+
+    Returns:
+    {"clk_gr": MHz, "clk_gr_max": MHz}, or {} if no clock file exists.
+    """
+    # The i915 driver's files sit in drm/cardN, where N depends on the
+    # order the graphics chips were found at start-up.
     cards = sorted(p.name for p in (device / "drm").glob("card*"))
     card = cards[0] if cards else "card0"
     for current, highest in CLOCK_FILES:
@@ -91,7 +142,14 @@ def _clock_figures(device):
 
 
 def _reasons(hwmon):
-    """Return why figures are missing for this Intel chip."""
+    """Say why figures are missing for an Intel chip.
+
+    Arguments:
+    hwmon -- the hardware-monitor folder, or None for built-in chips
+
+    Returns:
+    A tuple of (figure, words key) pairs for GpuInfo.unavailable.
+    """
     reasons = [("util", "tile.load.intel"), ("fan", "tile.fan.laptop")]
     if hwmon is None:
         reasons += [("temp", "tile.temp.intel_integrated"),

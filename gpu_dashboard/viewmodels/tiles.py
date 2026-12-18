@@ -9,14 +9,21 @@ from dataclasses import dataclass
 
 from .format import joined, number, with_unit
 
+# The temperature levels are measured against the card's own limit:
+# within 15 °C of it is Warm, within 5 °C is Hot, at it is Critical.
 DEFAULT_LIMIT_C = 90      # used when the card reports no limit
-CRITICAL_MARGIN_C = 10    # below a shutdown limit counts as the limit
+# Cards that report only a shutdown limit: treat 10 °C below it as the
+# limit, so the warning comes in time.
+CRITICAL_MARGIN_C = 10
 HOT_MARGIN_C = 5
 WARM_MARGIN_C = 15
+# The temperature graph runs from 20 °C to 5 °C above the limit, so a
+# line near the top really means "close to the limit".
 TEMP_GRAPH_FLOOR_C = 20
 TEMP_GRAPH_HEADROOM_C = 5
 PERCENT = 100
 
+# Words key explaining a missing figure, when the reader gave no reason.
 DEFAULT_REASONS = {
     "temp": "tile.temp.not_reported",
     "util": "tile.load.not_reported",
@@ -25,6 +32,7 @@ DEFAULT_REASONS = {
     "clock": "tile.clock.not_reported",
     "fan": "tile.fan.not_reported",
 }
+# (figure, words key of its title), in the order the tiles appear.
 TILE_TITLES = (
     ("temp", "tile.temp.title"), ("util", "tile.load.title"),
     ("memory", "tile.memory.title"), ("power", "tile.power.title"),
@@ -36,47 +44,60 @@ TILE_TITLES = (
 class Status:
     """A level ("good", "warning", "critical") and its word."""
 
-    level: str
-    label: str
+    level: str     # "good", "warning" or "critical" (decides colour/icon)
+    label: str     # the word shown beside the icon, e.g. "Hot"
 
 
 @dataclass(frozen=True)
 class Graph:
     """A history graph: its values, fixed scale and time steps."""
 
-    values: tuple
-    y_min: float
-    y_max: float
-    unit: str
-    seconds_per_point: int
-    capacity: int
+    values: tuple            # oldest first; None marks a gap
+    y_min: float             # bottom of the scale
+    y_max: float             # top of the scale
+    unit: str                # for the hover text
+    seconds_per_point: int   # time between readings
+    capacity: int            # how many points fit across the graph
 
 
 @dataclass(frozen=True)
 class Tile:
     """One Overview tile, ready to show."""
 
-    key: str
-    title: str
-    value: str
-    unit: str
-    caption: str
-    graph: Graph = None
-    progress: float = None
-    status: Status = None
-    available: bool = True
+    key: str                 # the figure, e.g. "temp"
+    title: str               # e.g. "Temperature"
+    value: str               # the big number, already formatted
+    unit: str                # shown smaller beside it
+    caption: str             # one line of context under it
+    graph: Graph = None      # None: no graph for this tile
+    progress: float = None   # 0-1 for a bar (video memory), or None
+    status: Status = None    # level pill (temperature only)
+    available: bool = True   # False: shown muted, caption says why
 
 
 @dataclass(frozen=True)
 class GraphTiming:
-    """How far apart the graph's points are and how many it holds."""
+    """How far apart the graph's points are and how many it holds.
+
+    Every graph covers about the same time span, so a slower refresh
+    rate gives fewer points per graph rather than a longer graph.
+    """
 
     seconds_per_point: int
     capacity: int
 
 
 def temperature_status(words, temp, limit):
-    """Return the Status for a temperature against its limit."""
+    """Judge a temperature against the card's limit.
+
+    Arguments:
+    words -- the Words service
+    temp -- the temperature in °C, or None
+    limit -- the card's limit from temperature_limit()
+
+    Returns:
+    A Status (level and word), or None when there's no temperature.
+    """
     if temp is None:
         return None
     if temp >= limit:
@@ -89,7 +110,15 @@ def temperature_status(words, temp, limit):
 
 
 def temperature_limit(thresholds):
-    """Return the temperature at which a card is treated as too hot."""
+    """Choose the temperature at which a card counts as too hot.
+
+    Arguments:
+    thresholds -- the card's Thresholds
+
+    Returns:
+    The slow-down limit if the card reports one (that is when it loses
+    speed); otherwise 10 °C below its shutdown limit; otherwise 90 °C.
+    """
     if thresholds.slowdown_c:
         return thresholds.slowdown_c
     if thresholds.shutdown_c:
@@ -101,14 +130,29 @@ class TileBuilder:
     """Builds the tiles for one card from its figures and history."""
 
     def __init__(self, words, gpu, history):
-        """Use `history` ({figure: values}) for the graphs."""
+        """Set up the builder for one card.
+
+        Arguments:
+        words -- the Words service
+        gpu -- the card's GpuInfo
+        history -- {figure: recent values}, for the graphs
+        """
         self._w = words
         self._gpu = gpu
         self._history = history
         self.timing = GraphTiming(2, 90)
 
     def all(self, live_reason):
-        """Return the six tiles; `live_reason` is set when not live."""
+        """Build all six tiles.
+
+        Arguments:
+        live_reason -- a words key when live figures aren't available
+                       (switched off, or no driver); every tile then
+                       shows that reason
+
+        Returns:
+        A tuple of six Tiles, in TILE_TITLES order.
+        """
         if live_reason:
             return tuple(self._missing(key, live_reason)
                          for key, _ in TILE_TITLES)
@@ -116,7 +160,12 @@ class TileBuilder:
                 self.power(), self.clock(), self.fan())
 
     def temperature(self):
-        """Return the temperature tile."""
+        """Build the temperature tile.
+
+        Returns:
+        The Tile, with a level (Normal/Warm/Hot/Critical) and the
+        hottest-spot reading in the caption when the card has one.
+        """
         gpu = self._gpu
         if gpu.temp is None:
             return self._missing("temp")
@@ -132,7 +181,12 @@ class TileBuilder:
                     status=temperature_status(self._w, gpu.temp, limit))
 
     def load(self):
-        """Return the GPU load tile."""
+        """Build the GPU load tile.
+
+        Returns:
+        The Tile, with memory-controller and video load in the caption
+        when the card reports them.
+        """
         gpu = self._gpu
         if gpu.util_gpu is None:
             return self._missing("util")
@@ -149,7 +203,12 @@ class TileBuilder:
                     self._graph("util", (0, PERCENT)))
 
     def memory(self):
-        """Return the video memory tile."""
+        """Build the video memory tile.
+
+        Returns:
+        The Tile with a fill bar; muted for built-in chips, which use
+        the computer's own memory.
+        """
         gpu = self._gpu
         if gpu.shared_memory:
             return self._missing("memory", "tile.memory.shared")
@@ -164,7 +223,12 @@ class TileBuilder:
                     progress=gpu.mem_used / gpu.mem_total)
 
     def power(self):
-        """Return the power draw tile."""
+        """Build the power draw tile.
+
+        Returns:
+        The Tile. The graph is scaled to the card's power limit, or to
+        the highest reading so far when the card has no limit.
+        """
         gpu = self._gpu
         if gpu.power is None:
             return self._missing("power")
@@ -178,7 +242,11 @@ class TileBuilder:
                     caption, self._graph("power", (0, top)))
 
     def clock(self):
-        """Return the graphics clock tile."""
+        """Build the graphics clock tile.
+
+        Returns:
+        The Tile, scaled to the card's highest clock.
+        """
         gpu = self._gpu
         if gpu.clk_gr is None:
             return self._missing("clock")
@@ -193,7 +261,12 @@ class TileBuilder:
                     caption, self._graph("clock", (0, top)))
 
     def fan(self):
-        """Return the fan tile (percentage, or RPM when that's all)."""
+        """Build the fan tile.
+
+        Returns:
+        The Tile in percent of full speed; in RPM (turns per minute)
+        when that is all the card reports; muted when it has neither.
+        """
         gpu = self._gpu
         if gpu.fan is not None:
             return Tile("fan", self._title("fan"), number(self._w, gpu.fan),
@@ -207,7 +280,11 @@ class TileBuilder:
         return self._missing("fan")
 
     def _limit_caption(self):
-        """Return the caption naming the card's temperature limit."""
+        """Write the caption naming the card's temperature limit.
+
+        Returns:
+        "Slows down at 97 °C", "Critical at …", or "no limit" words.
+        """
         limits = self._gpu.thresholds
         if limits.slowdown_c:
             return self._w.t("tile.temp.slows_at", value=limits.slowdown_c)
@@ -217,7 +294,18 @@ class TileBuilder:
         return self._w.t("tile.temp.no_limit")
 
     def _graph(self, figure, scale):
-        """Return the history Graph for `figure` on a fixed scale."""
+        """Make the history graph for one figure.
+
+        The scale is fixed (not stretched to the readings), so a flat
+        line really means steady and a small wobble looks small.
+
+        Arguments:
+        figure -- e.g. "temp"
+        scale -- (bottom, top) of the graph
+
+        Returns:
+        The Graph.
+        """
         low, high = scale
         unit_keys = {"temp": "unit.celsius", "util": "unit.percent",
                      "memory": "unit.mib", "power": "unit.watt",
@@ -227,12 +315,28 @@ class TileBuilder:
                      self.timing.seconds_per_point, self.timing.capacity)
 
     def _missing(self, figure, reason_key=""):
-        """Return a muted tile saying why `figure` isn't shown."""
+        """Make a muted tile for a figure that isn't available.
+
+        Arguments:
+        figure -- e.g. "fan"
+        reason_key -- the words key saying why; if empty, the reader's
+                      own reason, then the general one
+
+        Returns:
+        The Tile, showing a dash and the reason.
+        """
         key = (reason_key or self._gpu.reason(figure)
                or DEFAULT_REASONS[figure])
         return Tile(figure, self._title(figure), self._w.t("value.none"),
                     "", self._w.t(key), available=False)
 
     def _title(self, figure):
-        """Return the title of the tile for `figure`."""
+        """Look up a tile's title.
+
+        Arguments:
+        figure -- e.g. "temp"
+
+        Returns:
+        The title, e.g. "Temperature".
+        """
         return self._w.t(dict(TILE_TITLES)[figure])

@@ -94,12 +94,31 @@ class FakeRunner:
     """Pretends to be the system: canned output for each command."""
 
     def __init__(self, outputs):
-        """Answer commands starting with a key with its CommandResult."""
+        """Set up the pretend system.
+
+        Arguments:
+        outputs -- {command prefix (a tuple): CommandResult}; a command
+                   matches when each of its first parts starts with
+                   the prefix's part, so ("nvidia-smi", "--query")
+                   matches the full query command
+        """
         self.outputs = outputs
         self.calls = []
 
     def __call__(self, cmd, timeout=10):
-        """Return the canned result for `cmd` (127 if none)."""
+        """Answer a command, as the real runner would.
+
+        Every command is recorded in `calls`, so tests can check what
+        was run.
+
+        Arguments:
+        cmd -- the command as a list
+        timeout -- ignored
+
+        Returns:
+        The first matching CommandResult, or exit code 127 ("not
+        found") with no output.
+        """
         self.calls.append(tuple(cmd))
         for prefix, result in self.outputs.items():
             if len(cmd) >= len(prefix) and all(
@@ -109,5 +128,12 @@ class FakeRunner:
 
 
 def ok(text):
-    """Return a successful CommandResult printing `text`."""
+    """Make a successful command result.
+
+    Arguments:
+    text -- what the command printed
+
+    Returns:
+    A CommandResult with exit code 0.
+    """
     return CommandResult(0, text)

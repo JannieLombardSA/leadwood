@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.3
+
+- Code documentation brought up to the coding standard: every function
+  now describes its arguments and what it returns, and the code is
+  commented where it isn't obvious (units, command output it reads,
+  regular expressions, workarounds and why they're needed).
+- The standard checker now enforces this, so a release can't go out
+  without it.
+- No change to how the app works.
+
 ## 0.3.2
 
 - Fixed: the panel widget was drawn zero pixels wide, so nothing showed on the

@@ -27,21 +27,30 @@ from .views.main_window import ICON_FILE, MainWindow
 from .views.ui import Dialogs, UiContext
 
 LOG = logging.getLogger(__name__)
-START_IN_TRAY = "--panel"     # used by the start-at-login entry
+# Passed by the start-at-login entry: start hidden, with only the tray
+# icon showing.
+START_IN_TRAY = "--panel"
 
 
 @dataclass
 class ViewModels:
     """The ViewModels the main window shows."""
 
-    dashboard: DashboardViewModel
-    drivers: list
-    updates: AppUpdateViewModel
-    panel: PanelViewModel
+    dashboard: DashboardViewModel   # cards, tiles, details, programs
+    drivers: list                   # [NVIDIA, Mesa] DriverViewModels
+    updates: AppUpdateViewModel     # the app's own updates
+    panel: PanelViewModel           # the panel widget setting
 
 
 def build_view_models(context):
-    """Return the ViewModels for the shared `context`."""
+    """Create every ViewModel.
+
+    Arguments:
+    context -- the shared AppContext
+
+    Returns:
+    The ViewModels.
+    """
     return ViewModels(
         DashboardViewModel(context),
         [DriverViewModel(context, context.backends[kind])
@@ -51,7 +60,15 @@ def build_view_models(context):
 
 
 def refresh_menu(words):
-    """Bring the application-menu entry up to date after an update."""
+    """Bring the application-menu entry up to date after an update.
+
+    Only for copies installed by install.sh; other copies have no
+    entry of ours to correct. A failure is logged, never shown: the
+    app works without it.
+
+    Arguments:
+    words -- the Words service (the entry's name and description)
+    """
     app_dir = managed_install_dir()
     if app_dir is None:
         return
@@ -65,10 +82,17 @@ def refresh_menu(words):
 
 
 def main():
-    """Start the app and return its exit code."""
+    """Start the app: Models, then ViewModels, then the window.
+
+    Returns:
+    The exit code for the system (0 is normal).
+    """
     setup_logging()
     app = QApplication(sys.argv)
+    # Tells the desktop which menu entry this window belongs to.
     app.setDesktopFileName(APP_ID)
+    # If GPU Dashboard is already running, bring that window forward
+    # and stop here.
     instance = SingleInstance()
     if instance.ask_running_copy():
         return 0
@@ -78,6 +102,7 @@ def main():
     words = Words()
     app.setApplicationName(words.t("app.name"))
     refresh_menu(words)
+    # The theme reads the desktop's colours, so it needs the app first.
     theme = Theme()
     theme.apply(app)
     os_info = OsInfo.current()
@@ -88,10 +113,15 @@ def main():
     window = MainWindow(UiContext(words, theme, Dialogs(words)), vms)
     instance.showRequested.connect(window.tray.open_window)
     vms.panel.start()
+    # Started at login with the tray icon on: stay in the tray. In
+    # every other case (including no tray available) show the window,
+    # so the app can never run invisibly.
     if not (START_IN_TRAY in sys.argv and window.tray.isVisible()):
         window.show()
     vms.dashboard.start()
     vms.updates.start()
+    # Runs until the app quits: Qt waits for clicks, timers and
+    # readings, and calls the connected functions.
     return app.exec()
 
 

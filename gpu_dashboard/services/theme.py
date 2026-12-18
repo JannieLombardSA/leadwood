@@ -14,6 +14,8 @@ from PyQt6.QtGui import QColor, QPalette
 from PyQt6.QtWidgets import QApplication
 
 STYLE_DIR = Path(__file__).resolve().parent.parent / "resources" / "style"
+# A window background darker than half brightness (0-255) means the
+# desktop uses a dark theme, so the dark colour tokens are used.
 DARK_BELOW_LIGHTNESS = 128
 
 
@@ -21,7 +23,10 @@ class Theme:
     """Gives the views their colours, sizes and style sheet."""
 
     def __init__(self):
-        """Load the tokens and choose light or dark for the desktop."""
+        """Load the tokens and choose light or dark to match the desktop.
+
+        Needs the QApplication to exist already, to read its palette.
+        """
         with open(STYLE_DIR / "tokens.json", encoding="utf-8") as handle:
             tokens = json.load(handle)
         window = QApplication.palette().color(QPalette.ColorRole.Window)
@@ -30,23 +35,51 @@ class Theme:
         self._sizes = tokens["sizes"]
 
     def colour(self, name):
-        """Return the QColor for a colour token such as "data"."""
+        """Look up a colour token.
+
+        Arguments:
+        name -- e.g. "data" (the graph colour) or "critical"
+
+        Returns:
+        A QColor in the light or dark version, whichever is in use.
+        """
         return QColor(self._colours[name])
 
     def size(self, name):
-        """Return the number for a size token such as "graph_height"."""
+        """Look up a size token.
+
+        Arguments:
+        name -- e.g. "graph_height" or "gap"
+
+        Returns:
+        The number (pixels, or a scale factor for "*_scale" tokens).
+        """
         return self._sizes[name]
 
     def apply(self, app):
-        """Give `app` the style sheet and the link colour."""
+        """Style the whole app.
+
+        Arguments:
+        app -- the QApplication
+        """
         palette = app.palette()
         text = palette.color(QPalette.ColorRole.WindowText)
-        palette.setColor(QPalette.ColorRole.Link, text)   # no blue text
+        # Links use the text colour: the GUI guidelines say no blue
+        # text (it is hard to read, especially on dark backgrounds).
+        palette.setColor(QPalette.ColorRole.Link, text)
         app.setPalette(palette)
         app.setStyleSheet(self.style_sheet())
 
     def style_sheet(self):
-        """Return the style sheet with every token filled in."""
+        """Build the style sheet from app.qss and the tokens.
+
+        Returns:
+        The finished style sheet. app.qss writes tokens as $name; this
+        fills them in (string.Template), and fails loudly if one is
+        missing, so a typo can't slip through.
+        """
+        # Text sizes are scaled from the desktop's own font size, so a
+        # person who chose larger text gets larger text here too.
         base = QApplication.font().pointSizeF()
         values = dict(self._colours)
         values.update({k: str(v) for k, v in self._sizes.items()})
@@ -61,7 +94,15 @@ class Theme:
 
 
 def _tint(hex_colour, alpha):
-    """Return a see-through version of a colour for the style sheet."""
+    """Make a see-through version of a colour (for banner backgrounds).
+
+    Arguments:
+    hex_colour -- e.g. "#fbb315"
+    alpha -- how solid, from 0 (invisible) to 1 (solid)
+
+    Returns:
+    The colour as "#AARRGGBB", which Qt style sheets understand.
+    """
     colour = QColor(hex_colour)
     colour.setAlphaF(alpha)
     return colour.name(QColor.NameFormat.HexArgb)

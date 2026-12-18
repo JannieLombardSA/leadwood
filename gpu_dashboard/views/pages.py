@@ -17,15 +17,30 @@ from .widgets import (
     Card, StatTile, StatusIcon, label, link_label, paragraph, value_label,
 )
 
-TILE_COLUMNS = 3
-DETAIL_COLUMNS = 2
-COPIED_MS = 2000
+TILE_COLUMNS = 3          # Overview tiles per row
+DETAIL_COLUMNS = 2        # Details cards per row
+COPIED_MS = 2000          # how long "Copied" shows on the copy button
+# Programs table: the memory and process-number columns hold numbers,
+# which the GUI guidelines say to right-align so they compare easily.
 NUMBER_COLUMNS = (2, 3)
+# The update log keeps its last 5,000 lines, so a long update can't
+# fill the memory.
 LOG_LINES = 5000
 
 
 def make_form(ui):
-    """Return a two-column form whose values use the full width."""
+    """Make a two-column form (labels left, values right).
+
+    KDE's Breeze style keeps form values at their natural width by
+    default, which cut long values off; here they grow to fill the
+    space and wrap instead.
+
+    Arguments:
+    ui -- the UiContext
+
+    Returns:
+    The QFormLayout.
+    """
     form = QFormLayout()
     form.setFieldGrowthPolicy(
         QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -36,7 +51,15 @@ def make_form(ui):
 
 
 def page_layout(ui, widget):
-    """Return the standard page layout for `widget`."""
+    """Give a page its standard margins and spacing.
+
+    Arguments:
+    ui -- the UiContext
+    widget -- the page
+
+    Returns:
+    The page's QVBoxLayout, to add cards to.
+    """
     layout = QVBoxLayout(widget)
     margin = ui.theme.size("page_margin")
     layout.setContentsMargins(margin, ui.theme.size("small_gap"),
@@ -46,7 +69,14 @@ def page_layout(ui, widget):
 
 
 def scrolling(content):
-    """Return `content` inside a frameless scroll area."""
+    """Make content scroll when the window is too small for it.
+
+    Arguments:
+    content -- the widget to scroll
+
+    Returns:
+    The scroll area holding it.
+    """
     area = QScrollArea()
     area.setWidgetResizable(True)
     area.setFrameShape(QScrollArea.Shape.NoFrame)
@@ -55,13 +85,29 @@ def scrolling(content):
 
 
 def add_left(layout, widgets):
-    """Add `widgets` to `layout`, kept to the left, not centred."""
+    """Add widgets to a layout, kept to the left, not centred.
+
+    A layout centres a widget narrower than its column; paragraphs are
+    capped in width, so without this they float to the middle.
+
+    Arguments:
+    layout -- the layout
+    widgets -- the widgets, in order
+    """
     for widget in widgets:
         layout.addWidget(widget, 0, Qt.AlignmentFlag.AlignLeft)
 
 
 def thin_progress():
-    """Return a hidden, moving progress bar for work of unknown length."""
+    """Make a thin progress bar for work of unknown length.
+
+    The guidelines ask for visible feedback on anything that takes
+    more than a few seconds; a range of 0 to 0 makes Qt show a moving
+    bar instead of a percentage.
+
+    Returns:
+    The hidden QProgressBar.
+    """
     bar = QProgressBar()
     bar.setObjectName("thin")
     bar.setTextVisible(False)
@@ -74,12 +120,23 @@ class FormRows:
     """Keeps a form's value labels so updates don't rebuild the form."""
 
     def __init__(self, form):
-        """Fill `form` as rows arrive."""
+        """Start with an empty form.
+
+        Arguments:
+        form -- the QFormLayout to fill
+        """
         self._form = form
-        self._values = {}
+        self._values = {}       # {row label: its value QLabel}
 
     def show(self, rows):
-        """Show (label, value) rows, adding new labels as needed."""
+        """Show rows, adding a row only the first time its label appears.
+
+        Updating the text in place (instead of rebuilding the form
+        every two seconds) avoids flicker and keeps a selection.
+
+        Arguments:
+        rows -- ((label, value), ...)
+        """
         for name, value in rows:
             if name not in self._values:
                 widget = value_label()
@@ -94,7 +151,11 @@ class OverviewPage(QWidget):
     """Six live tiles, the performance line and the overclocking tip."""
 
     def __init__(self, ui):
-        """Build the page."""
+        """Build the page.
+
+        Arguments:
+        ui -- the UiContext
+        """
         super().__init__()
         w = ui.words
         layout = page_layout(ui, self)
@@ -118,7 +179,17 @@ class OverviewPage(QWidget):
 
     @staticmethod
     def _overclocking_card(ui):
-        """Return the card that sends overclockers to LACT."""
+        """Make the card that sends overclockers to LACT.
+
+        Overclocking is left out on purpose: LACT does it well for all
+        three makes, so the app points there instead.
+
+        Arguments:
+        ui -- the UiContext
+
+        Returns:
+        The Card.
+        """
         w = ui.words
         card = Card(ui)
         card.body.addWidget(label(w.t("lact.title"), "sectionTitle"))
@@ -136,7 +207,11 @@ class OverviewPage(QWidget):
         return card
 
     def show_state(self, state):
-        """Show a DashboardState."""
+        """Show the tiles and performance line of a DashboardState.
+
+        Arguments:
+        state -- the DashboardState
+        """
         for widget, tile in zip(self.tiles, state.tiles):
             widget.show_tile(tile)
         self.performance_text.setText(state.performance)
@@ -149,7 +224,12 @@ class DetailsPage(QWidget):
     """Every figure the driver reports, grouped, with a copy button."""
 
     def __init__(self, ui, vm):
-        """Build the page; `vm` provides the report text."""
+        """Build the page.
+
+        Arguments:
+        ui -- the UiContext
+        vm -- the DashboardViewModel (for the full report)
+        """
         super().__init__()
         self._ui = ui
         self._vm = vm
@@ -169,11 +249,17 @@ class DetailsPage(QWidget):
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setSpacing(ui.theme.size("gap"))
         layout.addWidget(scrolling(content), 1)
-        self._cards = []
+        self._cards = []     # FormRows of each Details card
+        # The groups and row labels shown; the cards are only rebuilt
+        # when this changes (e.g. another card is selected).
         self._shape = None
 
     def show_state(self, state):
-        """Show the DetailGroups of a DashboardState."""
+        """Show the Details groups of a DashboardState.
+
+        Arguments:
+        state -- the DashboardState
+        """
         shape = tuple((g.title, tuple(r[0] for r in g.rows))
                       for g in state.details)
         if shape != self._shape:
@@ -183,7 +269,11 @@ class DetailsPage(QWidget):
             rows.show(group.rows)
 
     def _rebuild(self, groups):
-        """Replace the cards with one per DetailGroup."""
+        """Replace the cards with one per Details group.
+
+        Arguments:
+        groups -- the DetailGroups
+        """
         while self.grid.count():
             item = self.grid.takeAt(0)
             if item.widget() is not None:
@@ -214,7 +304,11 @@ class ProgramsPage(QWidget):
     """The programs using the GPU and how much memory each takes."""
 
     def __init__(self, ui):
-        """Build the page."""
+        """Build the page.
+
+        Arguments:
+        ui -- the UiContext
+        """
         super().__init__()
         w = ui.words
         layout = page_layout(ui, self)
@@ -241,7 +335,11 @@ class ProgramsPage(QWidget):
         layout.addWidget(card, 1)
 
     def show_state(self, state):
-        """Show the ProcessRows of a DashboardState."""
+        """Fill the programs table from a DashboardState.
+
+        Arguments:
+        state -- the DashboardState
+        """
         self.note.setText(state.processes_note)
         self.table.setRowCount(len(state.processes))
         for row, process in enumerate(state.processes):
@@ -253,7 +351,16 @@ class ProgramsPage(QWidget):
 
 
 def _cell(text, tooltip, column):
-    """Return a table cell; numbers are right-aligned."""
+    """Make a programs-table cell.
+
+    Arguments:
+    text -- what the cell shows
+    tooltip -- shown on hover (the program's full path)
+    column -- the column number; number columns are right-aligned
+
+    Returns:
+    The QTableWidgetItem.
+    """
     item = QTableWidgetItem(text)
     item.setToolTip(tooltip)
     if column in NUMBER_COLUMNS:
@@ -268,7 +375,12 @@ class DriverSection(QWidget):
     """One driver (NVIDIA or Mesa): status, details and update log."""
 
     def __init__(self, ui, vm):
-        """Build the section for driver ViewModel `vm`."""
+        """Build the section.
+
+        Arguments:
+        ui -- the UiContext
+        vm -- the DriverViewModel it shows
+        """
         super().__init__()
         self._ui = ui
         self._vm = vm
@@ -294,7 +406,11 @@ class DriverSection(QWidget):
         self.setVisible(vm.relevant)
 
     def _status_card(self):
-        """Return the card with the status icon, message and buttons."""
+        """Build the status card: icon, heading, message and buttons.
+
+        Returns:
+        The Card.
+        """
         ui = self._ui
         card = Card(ui)
         row = QHBoxLayout()
@@ -325,7 +441,11 @@ class DriverSection(QWidget):
         return card
 
     def _log_card(self):
-        """Return the card holding the update log, folded by default."""
+        """Build the card holding the update log, folded by default.
+
+        Returns:
+        The Card.
+        """
         w = self._ui.words
         card = Card(self._ui)
         row = QHBoxLayout()
@@ -345,13 +465,17 @@ class DriverSection(QWidget):
         return card
 
     def _toggle_log(self, shown):
-        """Show or hide the update log."""
+        """Show or hide the update log.
+
+        Arguments:
+        shown -- True to show it
+        """
         self.log.setVisible(shown)
         key = "driver.log_hide" if shown else "driver.log_show"
         self.log_toggle.setText(self._ui.words.t(key))
 
     def _update_clicked(self):
-        """Ask first, then start the update."""
+        """Ask first, then start the update; the log opens to follow it."""
         question = self._vm.update_confirmation()
         if question and self._ui.dialogs.confirm("driver.confirm_title",
                                                  question):
@@ -359,7 +483,11 @@ class DriverSection(QWidget):
             self._vm.start_update()
 
     def show_state(self, state):
-        """Show a DriverState."""
+        """Show a DriverState.
+
+        Arguments:
+        state -- the DriverState
+        """
         self.title.setText(state.title)
         self.icon.show_level(state.level)
         self.heading.setText(state.heading)
@@ -379,7 +507,13 @@ class DriverPage(QWidget):
     """One section per driver this computer's cards use."""
 
     def __init__(self, ui, vms):
-        """Build a section for each driver ViewModel in `vms`."""
+        """Build a section for each driver.
+
+        Arguments:
+        ui -- the UiContext
+        vms -- the DriverViewModels (NVIDIA and Mesa); each section
+               hides itself when no card uses its driver
+        """
         super().__init__()
         content = QWidget()
         layout = page_layout(ui, content)
@@ -397,7 +531,13 @@ class SettingsPage(QWidget):
     """Settings, app updates and the About card."""
 
     def __init__(self, ui, vms):
-        """Build the page for the dashboard, panel and update ViewModels."""
+        """Build the page.
+
+        Arguments:
+        ui -- the UiContext
+        vms -- the ViewModels (dashboard, panel and app updates are
+               used here)
+        """
         super().__init__()
         self._ui = ui
         self._updates = vms.updates
@@ -417,7 +557,14 @@ class SettingsPage(QWidget):
         updates.stateChanged.connect(self.show_state)
 
     def _settings_card(self, dashboard):
-        """Return the card with the person's choices."""
+        """Build the Settings card.
+
+        Arguments:
+        dashboard -- the DashboardViewModel (live figures, refresh)
+
+        Returns:
+        The Card.
+        """
         ui = self._ui
         w = ui.words
         card = Card(ui)
@@ -449,7 +596,11 @@ class SettingsPage(QWidget):
         return card
 
     def _updates_card(self):
-        """Return the App updates card."""
+        """Build the App updates card, which names where updates come from.
+
+        Returns:
+        The Card.
+        """
         ui = self._ui
         w = ui.words
         card = Card(ui)
@@ -475,7 +626,11 @@ class SettingsPage(QWidget):
         return card
 
     def _update_buttons(self):
-        """Return the row of App updates buttons."""
+        """Build the App updates buttons (project page, check, install).
+
+        Returns:
+        Their layout.
+        """
         w = self._ui.words
         buttons = QHBoxLayout()
         buttons.addStretch()
@@ -494,7 +649,12 @@ class SettingsPage(QWidget):
         return buttons
 
     def _about_card(self):
-        """Return the About card."""
+        """Build the About card: version, licence, source and a
+        not-affiliated note.
+
+        Returns:
+        The Card.
+        """
         ui = self._ui
         w = ui.words
         card = Card(ui)
@@ -511,14 +671,18 @@ class SettingsPage(QWidget):
         return card
 
     def _install(self):
-        """Ask first, then install the new version."""
+        """Ask first (naming the exact download), then install."""
         question = self._updates.install_confirmation()
         if question and self._ui.dialogs.confirm("app_update.confirm_title",
                                                  question):
             self._updates.install()
 
     def show_state(self, state):
-        """Show an AppUpdateState."""
+        """Show an AppUpdateState.
+
+        Arguments:
+        state -- the AppUpdateState
+        """
         self.icon.show_level(state.level)
         self.message.setText(state.message)
         self.notes.setText(self._ui.words.t("app_update.notes",

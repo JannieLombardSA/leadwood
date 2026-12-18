@@ -8,7 +8,11 @@ TOOL = Path(__file__).resolve().parent.parent / "tools" / "check_standard.py"
 
 
 def load_tool():
-    """Return the check_standard module."""
+    """Load tools/check_standard.py (it isn't part of the package).
+
+    Returns:
+    The loaded module.
+    """
     spec = importlib.util.spec_from_file_location("check_standard", TOOL)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

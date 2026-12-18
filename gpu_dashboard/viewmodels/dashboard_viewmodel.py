@@ -15,8 +15,11 @@ from .format import number, with_unit
 from .jobs import Background
 from .tiles import GraphTiming, TileBuilder
 
+# The graphs show the last 3 minutes, but never fewer than 10 points
+# (with a 10-second refresh that would be only 18 points anyway).
 HISTORY_SECONDS = 180
 MIN_POINTS = 10
+# The figures that have history graphs, in tile order.
 FIGURES = ("temp", "util", "memory", "power", "clock", "fan")
 LOG = logging.getLogger(__name__)
 
@@ -25,30 +28,40 @@ LOG = logging.getLogger(__name__)
 class ProcessRow:
     """One program using the GPU, ready to show."""
 
-    name: str
-    kind: str
-    memory: str
-    pid: str
-    path: str
+    name: str      # program name, e.g. "blender"
+    kind: str      # "Graphics", "Compute" or both
+    memory: str    # video memory, formatted
+    pid: str       # process number, as text (no thousands separator)
+    path: str      # full path, shown as a tooltip
 
 
 @dataclass(frozen=True)
 class DashboardState:
     """Everything the Overview, Details and Programs pages show."""
 
-    choices: tuple
-    selected: int
-    header: object
-    tiles: tuple
-    performance: str
-    details: tuple
-    processes: tuple
-    processes_note: str
-    timing: GraphTiming
+    choices: tuple          # every card's name, for the card selector
+    selected: int           # index of the card shown
+    header: object          # the Header (title, subtitle, badges)
+    tiles: tuple            # the six Tiles
+    performance: str        # what (if anything) holds the GPU back
+    details: tuple          # the DetailGroups
+    processes: tuple        # the ProcessRows
+    processes_note: str     # the line above the programs table
+    timing: GraphTiming     # for the graphs' time labels
 
 
 def performance_note(words, gpu):
-    """Return why the GPU isn't at full speed, or '' when unknown."""
+    """Explain whether anything is holding the GPU back.
+
+    Arguments:
+    words -- the Words service
+    gpu -- the GpuInfo
+
+    Returns:
+    A sentence naming the limits (heat, power ...), "idle", "full
+    speed", or '' when the card doesn't say (AMD, Intel, not live).
+    Idle is left out of the limits: a resting GPU is not a problem.
+    """
     if not gpu.live or gpu.vendor != "nvidia":
         return ""
     limits = [k for k in gpu.clock_reasons if k != "reason.idle"]
@@ -61,7 +74,16 @@ def performance_note(words, gpu):
 
 
 def live_reason(gpu, live):
-    """Return the words key for why figures are hidden, or ''."""
+    """Say why live figures can't be shown, if they can't.
+
+    Arguments:
+    gpu -- the GpuInfo
+    live -- whether the person has live figures switched on
+
+    Returns:
+    A words key ("needs the NVIDIA driver", "live figures off"), or
+    '' when the figures can be shown.
+    """
     if gpu.vendor == "nvidia" and gpu.kernel_driver != "nvidia":
         return "tile.needs_driver"
     if not live or not gpu.live:
@@ -70,7 +92,14 @@ def live_reason(gpu, live):
 
 
 def history_values(gpu):
-    """Return the values the history graphs record for one card."""
+    """Pick the figures the history graphs record.
+
+    Arguments:
+    gpu -- the GpuInfo
+
+    Returns:
+    {figure: value or None}.
+    """
     return {"temp": gpu.temp, "util": gpu.util_gpu, "memory": gpu.mem_used,
             "power": gpu.power, "clock": gpu.clk_gr, "fan": gpu.fan}
 
@@ -78,49 +107,77 @@ def history_values(gpu):
 class DashboardViewModel(QObject):
     """Reads the cards on a timer and publishes DashboardState."""
 
+    # Signals are how the View hears about changes; the ViewModel never
+    # calls the View itself.
     stateChanged = pyqtSignal(object)       # DashboardState, or None
     vendorsChanged = pyqtSignal(object)     # set of makes present
-    errorChanged = pyqtSignal(str)
+    errorChanged = pyqtSignal(str)          # error words, or '' (none)
     cardsRead = pyqtSignal(object)          # list of GpuInfo
 
     def __init__(self, context, parent=None):
-        """Use the shared `context` (words, settings, GPU service)."""
+        """Set up the dashboard; nothing is read until start().
+
+        Arguments:
+        context -- the shared AppContext
+        parent -- the Qt object that owns it
+        """
         super().__init__(parent)
         self._c = context
         self._w = context.words
         self._background = Background()
-        self._reading = False
-        self._gpus = []
-        self._selected = 0
-        self._history = {}
-        self._hybrid = ""
+        self._reading = False     # True while a reading is under way
+        self._gpus = []           # the latest GpuInfo of every card
+        self._selected = 0        # index of the card shown
+        self._history = {}        # {slot: {figure: deque of values}}
+        self._hybrid = ""         # hybrid-graphics mode, once known
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
 
     @property
     def live(self):
-        """Return True when live figures are switched on."""
+        """Tell whether live figures are switched on.
+
+        Returns:
+        True or False.
+        """
         return self._c.settings.live_figures
 
     @property
     def refresh_seconds(self):
-        """Return how often the figures are refreshed (seconds)."""
+        """Give how often the figures are refreshed.
+
+        Returns:
+        Seconds.
+        """
         return self._c.settings.refresh_seconds
 
     def timing(self):
-        """Return the graph timing for the refresh rate."""
+        """Work out the graphs' timing for the refresh rate.
+
+        Returns:
+        A GraphTiming: seconds per point, and enough points for about
+        HISTORY_SECONDS.
+        """
         seconds = self.refresh_seconds
         return GraphTiming(seconds, max(MIN_POINTS,
                                         HISTORY_SECONDS // seconds))
 
     def start(self):
-        """Read the cards now and then on the refresh timer."""
+        """Read the cards now, then again on every timer tick.
+
+        The hybrid-graphics mode is read once, in the background,
+        because prime-select can take a moment.
+        """
         self._background.run(self._c.hybrid_mode, self._on_hybrid)
         self.refresh()
         self._timer.start(self.refresh_seconds * 1000)
 
     def refresh(self):
-        """Read the cards again, unless a reading is still running."""
+        """Read the cards again, unless a reading is still running.
+
+        Skipping keeps slow readings (a waking laptop chip can take
+        seconds) from piling up behind each other.
+        """
         if self._reading:
             return
         self._reading = True
@@ -134,22 +191,41 @@ class DashboardViewModel(QObject):
         self.refresh()
 
     def select(self, index):
-        """Show card number `index`."""
+        """Show another card.
+
+        Arguments:
+        index -- its position in the card list
+        """
         self._selected = index
         self._publish()
 
     def set_live(self, on):
-        """Switch live figures on or off."""
+        """Switch live figures on or off, and read again at once.
+
+        Arguments:
+        on -- True for live figures
+        """
         self._c.settings.live_figures = on
         self.refresh()
 
     def set_refresh_seconds(self, seconds):
-        """Change how often the figures are refreshed."""
+        """Change how often the figures are refreshed.
+
+        Arguments:
+        seconds -- the new interval
+        """
         self._c.settings.refresh_seconds = seconds
         self._timer.start(self.refresh_seconds * 1000)
 
     def report_text(self):
-        """Return all details as plain text, for forum posts."""
+        """Write every detail of the selected card as plain text.
+
+        Used by "Copy full report", for pasting into a forum post or
+        bug report.
+
+        Returns:
+        The report.
+        """
         state = self._build()
         if state is None:
             return self._w.t("report.no_cards")
@@ -162,13 +238,24 @@ class DashboardViewModel(QObject):
         return "\n".join(lines).strip() + "\n"
 
     def _on_hybrid(self, result):
-        """Store the hybrid-graphics mode once it's known."""
+        """Keep the hybrid-graphics mode once it is known.
+
+        Arguments:
+        result -- the mode, or an Exception if prime-select failed
+                  (then the mode simply stays unknown)
+        """
         if isinstance(result, str):
             self._hybrid = result
             self._publish()
 
     def _on_read(self, result):
-        """Store a new reading and publish it."""
+        """Take in a new reading and show it.
+
+        Arguments:
+        result -- the list of GpuInfo, or the Exception if reading
+                  failed (shown as an error bar; the last good figures
+                  stay on screen)
+        """
         self._reading = False
         if isinstance(result, Exception):
             LOG.error("Reading the graphics cards failed: %s", result)
@@ -176,6 +263,7 @@ class DashboardViewModel(QObject):
             return
         self.errorChanged.emit("")
         self._gpus = result
+        # If a card disappeared, don't point past the end of the list.
         self._selected = min(self._selected, max(0, len(result) - 1))
         for gpu in result:
             self._record(gpu)
@@ -184,14 +272,22 @@ class DashboardViewModel(QObject):
         self._publish()
 
     def _record(self, gpu):
-        """Add one reading of `gpu` to its history graphs."""
+        """Add one reading to a card's history graphs.
+
+        Arguments:
+        gpu -- the card's GpuInfo
+        """
         keep = self.timing().capacity
         history = self._history.setdefault(
             gpu.slot, {f: deque(maxlen=keep) for f in FIGURES})
         values = history_values(gpu)
         for figure in FIGURES:
+            # The refresh rate changed: resize the history, keeping
+            # the newest points.
             if history[figure].maxlen != keep:
                 history[figure] = deque(history[figure], maxlen=keep)
+            # A reading without live figures is a gap in the graph,
+            # not a zero.
             history[figure].append(values[figure] if gpu.live else None)
 
     def _publish(self):
@@ -199,7 +295,11 @@ class DashboardViewModel(QObject):
         self.stateChanged.emit(self._build())
 
     def _build(self):
-        """Return the DashboardState for the selected card, or None."""
+        """Build what the pages show for the selected card.
+
+        Returns:
+        A DashboardState, or None when no card was found.
+        """
         if not self._gpus:
             return None
         gpu = self._gpus[self._selected]
@@ -218,7 +318,14 @@ class DashboardViewModel(QObject):
             timing=builder.timing)
 
     def _process_rows(self, gpu):
-        """Return the programs using `gpu`, biggest memory user first."""
+        """List the programs using a card.
+
+        Arguments:
+        gpu -- the GpuInfo
+
+        Returns:
+        ProcessRows, biggest video-memory user first.
+        """
         ordered = sorted(gpu.processes, key=lambda p: -(p.memory_mib or 0))
         return tuple(ProcessRow(
             p.name, self._w.t(p.kind_key),
@@ -226,7 +333,15 @@ class DashboardViewModel(QObject):
             str(p.pid), p.path) for p in ordered)
 
     def _processes_note(self, gpu):
-        """Return the line above the programs table."""
+        """Write the line above the programs table.
+
+        Arguments:
+        gpu -- the GpuInfo
+
+        Returns:
+        The count, or why there's no list (only NVIDIA reports
+        programs; live figures off; nothing running).
+        """
         if gpu.vendor != "nvidia":
             return self._w.t("programs.only_nvidia")
         if not gpu.live:

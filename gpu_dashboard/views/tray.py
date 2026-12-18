@@ -12,7 +12,13 @@ class TrayIcon(QSystemTrayIcon):
     """Shows the panel figures in the system tray."""
 
     def __init__(self, ui, window, icon_file):
-        """Open `window` when the icon is clicked."""
+        """Build the tray icon (hidden until switched on).
+
+        Arguments:
+        ui -- the UiContext
+        window -- the main window, opened on a click
+        icon_file -- the app's icon
+        """
         super().__init__(QIcon(str(icon_file)), window)
         self._ui = ui
         self._window = window
@@ -29,11 +35,20 @@ class TrayIcon(QSystemTrayIcon):
 
     @staticmethod
     def available():
-        """Return True when this desktop has a system tray."""
+        """Tell whether this desktop has a system tray.
+
+        Returns:
+        True on KDE, Cinnamon, Xfce and others; often False on plain
+        GNOME, which needs an extension for tray icons.
+        """
         return QSystemTrayIcon.isSystemTrayAvailable()
 
     def show_reading(self, reading):
-        """Show a PanelReading in the tooltip."""
+        """Show the chosen figures in the tooltip.
+
+        Arguments:
+        reading -- the PanelReading
+        """
         self.setToolTip(self._ui.words.t(
             "tray.tooltip", title=reading.title, figures=reading.tooltip))
 
@@ -44,6 +59,11 @@ class TrayIcon(QSystemTrayIcon):
         self._window.activateWindow()
 
     def _clicked(self, reason):
-        """Open the window on a left click."""
+        """Open the window on a left click.
+
+        Arguments:
+        reason -- how the icon was activated; a right click opens the
+                  menu instead, which Qt handles itself
+        """
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
             self.open_window()

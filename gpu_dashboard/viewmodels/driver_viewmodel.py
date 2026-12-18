@@ -1,5 +1,12 @@
 """VIEWMODEL: one driver (NVIDIA or Mesa): what's installed, where it
-comes from, whether there's an update, and running the update."""
+comes from, whether there's an update, and running the update.
+
+The flow: set_vendors() decides whether this driver matters on this
+computer; if so, check_for_updates() reads the installed package (in
+the background), runs the backend's check command, and then looks up
+where the package would come from. start_update() runs the backend's
+update script as root through pkexec, streaming its output to the log.
+"""
 
 import logging
 from dataclasses import dataclass, replace
@@ -11,7 +18,11 @@ from ..models.system import CommandResult
 from ..services.process_runner import ProcessRunner
 from .jobs import Background
 
+# pkexec exits with 126 when the person cancels the password window
+# and 127 when they aren't allowed; with no output, nothing ran.
 PKEXEC_REFUSED = (126, 127)
+# Which card makes each driver serves: the Driver page only shows a
+# section for drivers this computer's cards use.
 RELEVANT_VENDORS = {"nvidia": {"nvidia"}, "mesa": {"amd", "intel"}}
 TITLES = {"nvidia": "driver.title.nvidia", "mesa": "driver.title.mesa"}
 LOG = logging.getLogger(__name__)
@@ -21,40 +32,46 @@ LOG = logging.getLogger(__name__)
 class DriverState:
     """One driver section of the Driver page, ready to show."""
 
-    title: str
+    title: str          # the section title, e.g. "NVIDIA driver"
     level: str          # good, warning, info, critical or busy
-    heading: str
-    message: str
-    rows: tuple
-    can_update: bool
-    update_label: str
-    busy: bool = False
+    heading: str        # the status card's heading
+    message: str        # the status card's explanation
+    rows: tuple         # ((label, value), ...) for the Details card
+    can_update: bool    # whether the Update button may be pressed
+    update_label: str   # "Update" or "Install"
+    busy: bool = False  # True shows the moving progress bar
 
 
 class DriverViewModel(QObject):
     """Checks and updates one kind of driver through its backend."""
 
     stateChanged = pyqtSignal(object)        # DriverState
-    relevantChanged = pyqtSignal(bool)
+    relevantChanged = pyqtSignal(bool)       # show or hide the section
     bannerChanged = pyqtSignal(str)          # '' for no banner
-    logCleared = pyqtSignal()
-    logAppended = pyqtSignal(str)
-    restartSuggested = pyqtSignal()
+    logCleared = pyqtSignal()                # an update is starting
+    logAppended = pyqtSignal(str)            # text the update printed
+    restartSuggested = pyqtSignal()          # the update succeeded
 
     def __init__(self, context, backend, parent=None):
-        """Use the shared `context` and this driver's `backend`."""
+        """Set up the driver section; nothing runs until set_vendors().
+
+        Arguments:
+        context -- the shared AppContext
+        backend -- this driver's backend for this distribution
+        parent -- the Qt object that owns it
+        """
         super().__init__(parent)
         self._c = context
         self._w = context.words
         self._backend = backend
         self._background = Background()
-        self._driver = InstalledDriver()
-        self._recommended = ""
-        self._source = None
-        self._secure_boot = ""
+        self._driver = InstalledDriver()   # what's installed
+        self._recommended = ""             # the distribution's choice
+        self._source = None                # PackageSource, once known
+        self._secure_boot = ""             # words, once known
         self._up_to_date = False
-        self._started = False
-        self._relevant = False
+        self._started = False              # the first check has run
+        self._relevant = False             # a card uses this driver
         self._checking = False
         self._updating = False
         self._state = self._make_state(("busy", "driver.checking", ""))
@@ -66,16 +83,31 @@ class DriverViewModel(QObject):
 
     @property
     def is_updating(self):
-        """Return True while an update is running."""
+        """Tell whether an update is running (the window won't close).
+
+        Returns:
+        True while it runs.
+        """
         return self._updating
 
     @property
     def relevant(self):
-        """Return True when a card on this computer uses this driver."""
+        """Tell whether a card on this computer uses this driver.
+
+        Returns:
+        True or False.
+        """
         return self._relevant
 
     def set_vendors(self, vendors):
-        """Show this driver only if a card of a matching make exists."""
+        """Decide whether this driver matters on this computer.
+
+        Called after every reading; the first time a matching card is
+        seen, the Secure Boot state is read and the check starts.
+
+        Arguments:
+        vendors -- the set of card makes found, e.g. {"nvidia", "intel"}
+        """
         relevant = bool(vendors & RELEVANT_VENDORS[self._backend.kind])
         if relevant != self._relevant:
             self._relevant = relevant
@@ -87,7 +119,10 @@ class DriverViewModel(QObject):
             self.check_for_updates()
 
     def check_for_updates(self):
-        """Look up the installed driver, then check for an update."""
+        """Look up the installed driver, then check for an update.
+
+        Ignored while a check or an update is already running.
+        """
         if self._checking or self._updating:
             return
         self._checking = True
@@ -97,7 +132,14 @@ class DriverViewModel(QObject):
         self._background.run(self._backend.installed, self._on_installed)
 
     def update_confirmation(self):
-        """Return the "are you sure?" text, or '' if updating can't run."""
+        """Write the "are you sure?" text for the update.
+
+        It says what will happen, where the download comes from (with
+        any warning) and what to expect.
+
+        Returns:
+        The text, or '' when there is nothing to update.
+        """
         if self._backend.update_script(self._driver) is None:
             return ""
         return "\n\n".join((
@@ -106,7 +148,11 @@ class DriverViewModel(QObject):
             self._w.t("confirm.steps")))
 
     def start_update(self):
-        """Run the update as root through pkexec."""
+        """Run the update as root through pkexec.
+
+        pkexec shows the desktop's own password window; the app never
+        sees the password.
+        """
         script = self._backend.update_script(self._driver)
         if script is None or self._updating:
             return
@@ -116,47 +162,73 @@ class DriverViewModel(QObject):
         self._emit(replace(self._state, level="busy", busy=True,
                            heading=self._w.t("driver.updating"),
                            message=self._w.t("driver.password")))
+        # DEBIAN_FRONTEND=noninteractive stops apt from waiting for an
+        # answer in a terminal nobody can see.
         self._updater.start("pkexec", ["env", "DEBIAN_FRONTEND=noninteractive",
                                        "sh", "-c", script])
 
     def restart_computer(self):
-        """Restart the computer."""
+        """Restart the computer (after the person agreed).
+
+        startDetached keeps the restart going even as the app closes.
+        """
         LOG.info("Restart requested after a driver update")
         QProcess.startDetached("systemctl", ["reboot"])
 
     # ---- results ------------------------------------------------------
 
     def _on_secure_boot(self, result):
-        """Store the Secure Boot state once it's known."""
+        """Show the Secure Boot state once it is known.
+
+        Arguments:
+        result -- "enabled", "disabled", "unknown", or an Exception
+        """
         state = result if isinstance(result, str) else "unknown"
         self._secure_boot = self._w.t("secure_boot." + state)
         self._emit(replace(self._state, rows=self._rows()))
 
     def _on_installed(self, result):
-        """Store the installed driver, then run the update check."""
+        """Take in the installed driver, then run the update check.
+
+        Arguments:
+        result -- an InstalledDriver, or an Exception if reading failed
+        """
         if isinstance(result, Exception):
             LOG.error("Reading the installed driver failed: %s", result)
             self._finish_check(None)
             return
         self._driver = result
         command = self._backend.check_command()
+        # Backends without a check command (Debian, Mesa on apt) only
+        # compare installed and available versions, which are known.
         if command is None:
             self._finish_check(CommandResult(0, ""))
         else:
             self._checker.start(command[0], command[1:])
 
     def _on_check_finished(self, exit_code, output):
-        """Turn the check command's output into the driver state."""
+        """Take in the check command's result.
+
+        Arguments:
+        exit_code -- its exit code
+        output -- everything it printed
+        """
         self._finish_check(CommandResult(exit_code, output))
 
     def _finish_check(self, result):
-        """Publish the outcome of a check (None: it failed)."""
+        """Show the outcome of a check, then look up the source.
+
+        Arguments:
+        result -- the check command's CommandResult, or None when
+                  reading the installed driver failed
+        """
         self._checking = False
         if result is None:
             self._emit(self._make_state(
                 ("critical", "driver.check_failed", "")))
             return
         check = self._backend.interpret_check(result, self._driver)
+        # Keep an earlier recommendation if this check gave none.
         self._recommended = check.recommended or self._recommended
         self._up_to_date = check.up_to_date
         LOG.info("%s driver check: %s", self._backend.kind,
@@ -164,12 +236,21 @@ class DriverViewModel(QObject):
         level, heading = self._outcome(check)
         self._emit(self._make_state(
             (level, heading, self._w.message(check.message))))
+        # Only "an update is available" deserves the bar at the top of
+        # every page.
         show = level == "warning" and self._relevant
         self.bannerChanged.emit(self._w.t(heading) if show else "")
         self._look_up_source()
 
     def _outcome(self, check):
-        """Return (level, heading key) for a CheckResult."""
+        """Turn a CheckResult into the status card's level and heading.
+
+        Arguments:
+        check -- the CheckResult
+
+        Returns:
+        (level, heading words key).
+        """
         if not self._backend.can_update:
             return "info", "driver.unsupported"
         if check.up_to_date:
@@ -181,7 +262,12 @@ class DriverViewModel(QObject):
         return "info", "driver.nothing_to_do"
 
     def _on_update_finished(self, exit_code, output):
-        """Publish the outcome of an update."""
+        """Show how the update went.
+
+        Arguments:
+        exit_code -- the update's exit code (0 is success)
+        output -- everything it printed
+        """
         self._updating = False
         LOG.info("%s driver update ended with code %s",
                  self._backend.kind, exit_code)
@@ -205,24 +291,36 @@ class DriverViewModel(QObject):
         self._emit(self._make_state((
             "good", "driver.updated",
             self._w.t("driver.updated_detail"))))
+        # Read the installed version again, so the page shows the new
+        # one.
         self._background.run(self._backend.installed, self._on_refreshed)
         self.restartSuggested.emit()
 
     def _on_refreshed(self, result):
-        """Store the driver as installed after an update."""
+        """Show the driver as installed after an update.
+
+        Arguments:
+        result -- an InstalledDriver, or an Exception (then ignored)
+        """
         if isinstance(result, InstalledDriver):
             self._driver = result
             self._emit(replace(self._state, rows=self._rows()))
 
     def _look_up_source(self):
         """Find where the driver package comes from, in the background."""
+        # The package that would download: Ubuntu's recommended one
+        # can differ from the installed one.
         package = self._backend.target_package(self._driver,
                                                self._recommended)
         self._background.run(lambda: self._backend.package_source(package),
                              self._on_source)
 
     def _on_source(self, result):
-        """Store the package source once it's known."""
+        """Show the package source once it is known.
+
+        Arguments:
+        result -- a PackageSource, or an Exception (then ignored)
+        """
         if isinstance(result, PackageSource):
             self._source = result
             self._emit(replace(self._state, rows=self._rows()))
@@ -230,13 +328,27 @@ class DriverViewModel(QObject):
     # ---- helpers ------------------------------------------------------
 
     def _can_update(self):
-        """Return True when the Update button may be pressed."""
+        """Decide whether the Update button may be pressed.
+
+        Returns:
+        True only when the backend supports updates, a card uses this
+        driver, nothing is running, the driver isn't already up to
+        date, and there is a command to run.
+        """
         return (self._backend.can_update and self._relevant
                 and not self._updating and not self._up_to_date
                 and self._backend.update_script(self._driver) is not None)
 
     def _make_state(self, outcome):
-        """Return a DriverState for (level, heading key, message text)."""
+        """Build a DriverState.
+
+        Arguments:
+        outcome -- (level, heading words key, message text), passed as
+                   one value to keep to three arguments
+
+        Returns:
+        The DriverState.
+        """
         level, heading, text = outcome
         label = ("driver.update" if self._driver.is_installed
                  else "driver.install")
@@ -245,14 +357,25 @@ class DriverViewModel(QObject):
                            self._can_update(), self._w.t(label))
 
     def _emit(self, state):
-        """Publish `state` with the Update button's current rule."""
+        """Send a state to the View.
+
+        The button and busy flags are worked out again here, so every
+        state sent agrees with what is actually running.
+
+        Arguments:
+        state -- the DriverState to send
+        """
         self._state = replace(state, can_update=self._can_update(),
                               busy=state.busy or self._checking
                               or self._updating)
         self.stateChanged.emit(self._state)
 
     def _rows(self):
-        """Return the (label, value) rows of the Details card."""
+        """Build the Details card's rows.
+
+        Returns:
+        ((label, value), ...); an unknown value shows a dash.
+        """
         w = self._w
         d = self._driver
         installed = (w.t("driver.installed_value", package=d.package,
@@ -270,7 +393,12 @@ class DriverViewModel(QObject):
                      for label, value in rows)
 
     def _source_rows(self):
-        """Return the rows that say where the driver comes from."""
+        """Build the rows that say where the driver comes from.
+
+        Returns:
+        A list of (label key, value); "looking up" until the source
+        is known.
+        """
         w = self._w
         s = self._source
         if s is None:
@@ -284,7 +412,15 @@ class DriverViewModel(QObject):
         ]
 
     def _where(self, source):
-        """Return "server (section)" for a PackageSource."""
+        """Write where a package downloads from.
+
+        Arguments:
+        source -- the PackageSource
+
+        Returns:
+        "server (section)", the server or repository alone, or
+        "unknown".
+        """
         if not source.location:
             return self._w.t("source.unknown")
         if source.section:
@@ -293,7 +429,15 @@ class DriverViewModel(QObject):
         return source.location
 
     def _check_text(self, source):
-        """Return the Source check line for a PackageSource."""
+        """Write the Source check line.
+
+        Arguments:
+        source -- the PackageSource
+
+        Returns:
+        Its warning if it has one; otherwise "official" or "couldn't
+        confirm".
+        """
         if source.note is not None:
             return self._w.message(source.note)
         if source.official:
@@ -301,7 +445,11 @@ class DriverViewModel(QObject):
         return self._w.t("source.unconfirmed")
 
     def _source_text(self):
-        """Return the "where it comes from" block of the confirmation."""
+        """Write the "where it comes from" part of the confirmation.
+
+        Returns:
+        Several lines; a line whose value is unknown is left out.
+        """
         w = self._w
         s = self._source or PackageSource("", maker_key=self._backend
                                           .maker_key)

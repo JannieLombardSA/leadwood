@@ -13,16 +13,27 @@ import org.kde.kirigami as Kirigami
 PlasmoidItem {
     id: root
 
+    // The text on the panel, e.g. "46 °C · 37 %"; empty until the
+    // first reading arrives.
     property string shown: ""
+    // "good", "warning" or "critical": colours the text.
     property string level: "good"
+    // Shell commands, filled in at install time: one prints a reading
+    // as JSON, the other opens GPU Dashboard.
     readonly property string readerCommand: @READER@
     readonly property string openerCommand: @OPENER@
 
+    // On a panel, show the small (compact) view rather than a popup.
     preferredRepresentation: compactRepresentation
     toolTipMainText: "GPU Dashboard"
     toolTipSubText: ""
 
-    // Status colours come from the Plasma theme, so they match the desktop.
+    /**
+     * Choose the text colour for the current level.
+     * Status colours come from the Plasma theme, so they match the
+     * desktop, light or dark.
+     * @returns {color} the theme's colour for the level
+     */
     function levelColour() {
         if (root.level === "critical") {
             return Kirigami.Theme.negativeTextColor;
@@ -33,6 +44,9 @@ PlasmoidItem {
         return Kirigami.Theme.textColor;
     }
 
+    // Runs shell commands. Plasma's "executable" engine runs a command
+    // when it is connected as a source and reports its output once,
+    // in onNewData; disconnecting lets the same command run again.
     Plasma5Support.DataSource {
         id: runner
         engine: "executable"
@@ -45,8 +59,12 @@ PlasmoidItem {
         }
     }
 
-    // Show one reading; if the reader failed, show a dash and put its
-    // error in the tooltip so the problem can be seen by hovering.
+    /**
+     * Show one reading. If the reader failed, show a dash and put its
+     * error in the tooltip, so the problem can be seen by hovering.
+     * @param {object} data - the engine's result: "stdout" holds the
+     *     reader's JSON, "stderr" any error it printed
+     */
     function showReading(data) {
         try {
             const reading = JSON.parse(data["stdout"]);
@@ -61,6 +79,7 @@ PlasmoidItem {
         }
     }
 
+    // Starts a reading at once, then every interval (milliseconds).
     Timer {
         interval: @INTERVAL@
         running: true

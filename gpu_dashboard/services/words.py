@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 
 LANG_DIR = Path(__file__).resolve().parent.parent / "resources" / "lang"
+# British English, as the project's writing standard asks.
 DEFAULT_LANGUAGE = "en-GB"
 LOG = logging.getLogger(__name__)
 
@@ -17,23 +18,50 @@ class Words:
     """Looks up the words a person reads, by key."""
 
     def __init__(self, language=DEFAULT_LANGUAGE):
-        """Load the words file for `language`."""
+        """Load a words file.
+
+        Arguments:
+        language -- the file's name without .json, e.g. "en-GB"
+        """
         path = LANG_DIR / (language + ".json")
         with open(path, encoding="utf-8") as handle:
             self._words = json.load(handle)
 
     def t(self, key, **values):
-        """Return the words for `key` with any {name} parts filled in."""
+        """Look up the words for a key ("t" for "text", kept short
+        because it is used everywhere).
+
+        Arguments:
+        key -- e.g. "tile.temp.title"
+        **values -- parts to fill in, e.g. value=97 for "{value} °C"
+
+        Returns:
+        The finished words.
+        """
         text = self._words.get(key)
+        # A missing key shows the key itself instead of crashing, and
+        # is logged so it can be fixed; the standard checker also
+        # refuses missing keys before a release.
         if text is None:
             LOG.warning("Missing words key: %s", key)
             return key
         return text.format(**values) if values else text
 
     def message(self, message):
-        """Return the words for a model Message (key plus values)."""
+        """Look up the words for a Message from a model.
+
+        Arguments:
+        message -- a Message (a words key plus its values)
+
+        Returns:
+        The finished words.
+        """
         return self.t(message.key, **message.params())
 
     def keys(self):
-        """Return every key in the words file."""
+        """List the words file's keys (used by the tests).
+
+        Returns:
+        A set of every key.
+        """
         return set(self._words)

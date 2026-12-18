@@ -24,7 +24,14 @@ RELEASES = {
 
 
 def os_info(name):
-    """Return the OsInfo of one of the sample distributions."""
+    """Describe one of the sample distributions.
+
+    Arguments:
+    name -- a key of RELEASES, e.g. "mint"
+
+    Returns:
+    Its OsInfo.
+    """
     return OsInfo.from_release(parse_os_release(RELEASES[name]))
 
 

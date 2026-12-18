@@ -12,6 +12,8 @@ from .. import PROJECT_URL, UPDATE_REPO, __version__
 from ..models import app_update
 from .jobs import Background
 
+# GitHub asks every program to name itself; the version helps it count
+# which versions are still in use.
 USER_AGENT = "gpu-dashboard/" + __version__
 LOG = logging.getLogger(__name__)
 
@@ -21,9 +23,9 @@ class AppUpdateState:
     """The App updates card, ready to show."""
 
     level: str          # good, warning, info, critical or busy
-    message: str
-    can_install: bool = False
-    notes: str = ""
+    message: str        # what the card says
+    can_install: bool = False   # shows the Install update button
+    notes: str = ""     # the new version's release notes, if any
 
 
 class AppUpdateViewModel(QObject):
@@ -31,29 +33,44 @@ class AppUpdateViewModel(QObject):
 
     stateChanged = pyqtSignal(object)     # AppUpdateState
     bannerChanged = pyqtSignal(str)       # '' for no banner
-    restartReady = pyqtSignal()
+    restartReady = pyqtSignal()           # installed; offer a restart
 
+    # Shown on the Settings page (version, project page, where updates
+    # come from).
     version = __version__
     project_url = PROJECT_URL
     releases_url = PROJECT_URL + "/releases" if PROJECT_URL else ""
 
     def __init__(self, context, parent=None):
-        """Use the shared `context` (words, settings, update source)."""
+        """Set up the update checker; nothing runs until start().
+
+        Arguments:
+        context -- the shared AppContext
+        parent -- the Qt object that owns it
+        """
         super().__init__(parent)
         self._c = context
         self._w = context.words
         self._downloader = app_update.Downloader(USER_AGENT)
         self._background = Background()
-        self._release = None
-        self._busy = False
+        self._release = None    # the newer Release, if one was found
+        self._busy = False      # checking or installing
 
     @property
     def auto_check(self):
-        """Return True when the app checks for updates at start."""
+        """Tell whether the app checks for updates at start.
+
+        Returns:
+        True or False.
+        """
         return self._c.settings.check_app_updates
 
     def set_auto_check(self, on):
-        """Switch the start-up check on or off."""
+        """Switch the start-up check on or off.
+
+        Arguments:
+        on -- True to check at start
+        """
         self._c.settings.check_app_updates = on
 
     def start(self):
@@ -64,7 +81,12 @@ class AppUpdateViewModel(QObject):
             self._emit("info", self._w.t("app_update.auto_off"))
 
     def check(self):
-        """Ask GitHub for the latest version, in the background."""
+        """Ask GitHub for the newest version, in the background.
+
+        Ignored while a check or installation is running. UPDATE_REPO
+        is empty in copies built without an update source; then no
+        check is made.
+        """
         if self._busy:
             return
         if not UPDATE_REPO:
@@ -75,7 +97,11 @@ class AppUpdateViewModel(QObject):
         self._background.run(self._fetch, self._on_checked)
 
     def install_confirmation(self):
-        """Return the "are you sure?" text naming the exact download."""
+        """Write the "are you sure?" text, naming the exact download.
+
+        Returns:
+        The text, or '' when there is no newer version.
+        """
         if self._release is None:
             return ""
         return self._w.t("app_update.confirm",
@@ -83,7 +109,11 @@ class AppUpdateViewModel(QObject):
                          url=self._release.tarball_url)
 
     def install(self):
-        """Download, verify and install the new version."""
+        """Download, check and install the new version, in the background.
+
+        Copies not installed by install.sh are never overwritten; the
+        card says to update them the way they were installed.
+        """
         target = self._c.install_dir()
         if self._release is None or self._busy:
             return
@@ -91,6 +121,8 @@ class AppUpdateViewModel(QObject):
             self._emit("info", self._w.t("app_update.not_managed"))
             return
         self._busy = True
+        # Kept in a local name so the background work uses this release
+        # even if another check changes self._release meanwhile.
         release = self._release
         LOG.info("Installing app version %s from %s", release.version,
                  release.tarball_url)
@@ -102,7 +134,11 @@ class AppUpdateViewModel(QObject):
             self._on_installed)
 
     def restart_app(self):
-        """Start the new version and close this one."""
+        """Start the new version and close this one.
+
+        The new copy is started as a separate process, detached so it
+        keeps running when this one quits.
+        """
         environment = QProcessEnvironment.systemEnvironment()
         root = self._c.install_dir()
         if root is not None:
@@ -116,13 +152,24 @@ class AppUpdateViewModel(QObject):
         QApplication.quit()
 
     def _fetch(self):
-        """Return the latest Release from the configured source."""
+        """Fetch the newest release (runs in the background).
+
+        Returns:
+        A Release or None; from the context's stand-in when tests or
+        previews provide one, otherwise from GitHub.
+        """
         if self._c.fetch_release is not None:
             return self._c.fetch_release()
         return app_update.fetch_latest(UPDATE_REPO, self._downloader)
 
     def _on_checked(self, result):
-        """Publish the outcome of an update check."""
+        """Show the outcome of an update check.
+
+        Arguments:
+        result -- a Release, None (no complete release), or an
+                  Exception (GitHub couldn't be reached; not shown as
+                  an error, because being offline is normal)
+        """
         self._busy = False
         if isinstance(result, Exception):
             LOG.warning("App update check failed: %s", result)
@@ -145,7 +192,12 @@ class AppUpdateViewModel(QObject):
             True, result.notes.strip()))
 
     def _on_installed(self, result):
-        """Publish the outcome of an installation."""
+        """Show the outcome of an installation.
+
+        Arguments:
+        result -- None on success; an UpdateError (a refused update,
+                  with its own explanation) or another Exception
+        """
         self._busy = False
         if isinstance(result, app_update.UpdateError):
             LOG.error("App update refused: %s", result.key)
@@ -161,5 +213,12 @@ class AppUpdateViewModel(QObject):
         self.restartReady.emit()
 
     def _emit(self, level, message, can_install=False):
-        """Publish an AppUpdateState."""
+        """Send a state to the View.
+
+        Arguments:
+        level -- good, warning, info, critical or busy
+        message -- what the card says
+        can_install -- whether to show the Install button (True after
+                       a failure, so the person can try again)
+        """
         self.stateChanged.emit(AppUpdateState(level, message, can_install))

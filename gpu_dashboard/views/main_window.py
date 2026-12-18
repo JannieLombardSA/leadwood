@@ -20,7 +20,9 @@ from .widgets import Banner, Card, CardSelector, label, paragraph
 
 ICON_FILE = (Path(__file__).resolve().parent.parent / "resources"
              / "gpu-dashboard.svg")
-# (words key, theme icons to try, shortcut)
+# The sidebar: (words key, desktop icons to try in order, shortcut).
+# Icon names differ between icon themes, so each page lists a KDE name
+# and a more general one.
 NAV = (
     ("nav.overview", ("view-statistics", "utilities-system-monitor"),
      "Ctrl+1"),
@@ -29,13 +31,22 @@ NAV = (
     ("nav.driver", ("system-software-update", "update-none"), "Ctrl+4"),
     ("nav.settings", ("configure", "preferences-system"), "Ctrl+5"),
 )
+# Page positions, for the banners that jump to a page.
 DRIVER_PAGE = 3
 SETTINGS_PAGE = 4
 CARD_PAGES = 3          # Overview, Details and Programs need a card
 
 
 def theme_icon(names):
-    """Return the first desktop-theme icon found among `names`."""
+    """Find a page icon in the desktop's icon theme.
+
+    Arguments:
+    names -- icon names to try, in order
+
+    Returns:
+    The first icon found, or an empty one (the page then shows text
+    only).
+    """
     for name in names:
         icon = QIcon.fromTheme(name)
         if not icon.isNull():
@@ -47,12 +58,18 @@ class MainWindow(QMainWindow):
     """The app's window. Shows ViewModel state; holds no logic."""
 
     def __init__(self, ui, vms):
-        """Build the window for the ViewModels in `vms`."""
+        """Build the window.
+
+        Arguments:
+        ui -- the UiContext (words, theme, dialogs)
+        vms -- the ViewModels to show
+        """
         super().__init__()
         self._ui = ui
         self._vms = vms
-        self._has_cards = False
-        self._banners = {}
+        self._has_cards = False   # a graphics card was found
+        self._banners = {}        # {driver ViewModel: its banner text}
+        # Question boxes open centred on this window.
         ui.dialogs.parent = self
         theme = ui.theme
         self.setWindowTitle(ui.words.t("app.name"))
@@ -74,7 +91,11 @@ class MainWindow(QMainWindow):
     # ---- layout -------------------------------------------------------
 
     def _sidebar(self):
-        """Return the sidebar with the page list and version."""
+        """Build the sidebar: app name, page list and version.
+
+        Returns:
+        The sidebar widget.
+        """
         ui = self._ui
         w = ui.words
         side = QWidget()
@@ -98,7 +119,11 @@ class MainWindow(QMainWindow):
         return side
 
     def _main_area(self):
-        """Return the header, banners and pages."""
+        """Build the right-hand side: header, banners and pages.
+
+        Returns:
+        The widget holding them.
+        """
         ui = self._ui
         main = QWidget()
         layout = QVBoxLayout(main)
@@ -121,7 +146,11 @@ class MainWindow(QMainWindow):
         return main
 
     def _header(self):
-        """Return the title, subtitle, badges and card selector."""
+        """Build the header: title, subtitle, badges and card selector.
+
+        Returns:
+        Its layout.
+        """
         ui = self._ui
         margin = ui.theme.size("page_margin")
         header = QVBoxLayout()
@@ -143,7 +172,11 @@ class MainWindow(QMainWindow):
         return header
 
     def _banner_area(self):
-        """Return the banners for updates and errors."""
+        """Build the banners for driver updates, app updates and errors.
+
+        Returns:
+        Their layout (each banner hides itself until needed).
+        """
         ui = self._ui
         margin = ui.theme.size("page_margin")
         area = QVBoxLayout()
@@ -157,7 +190,11 @@ class MainWindow(QMainWindow):
         return area
 
     def _empty_page(self):
-        """Return the page shown when no graphics card is found."""
+        """Build the page shown when no graphics card is found.
+
+        Returns:
+        The page.
+        """
         ui = self._ui
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -205,14 +242,24 @@ class MainWindow(QMainWindow):
         vms.panel.readingChanged.connect(self.tray.show_reading)
 
     def _go(self, row):
-        """Open page `row`, or the empty page if it needs a card."""
+        """Open a page.
+
+        Arguments:
+        row -- the page's position in the sidebar; pages that need a
+               card show the "no card found" page instead when there
+               is none
+        """
         if self._has_cards or row >= CARD_PAGES:
             self.stack.setCurrentIndex(row)
         else:
             self.stack.setCurrentWidget(self.empty)
 
     def _show_dashboard(self, state):
-        """Show a DashboardState (None: no graphics card found)."""
+        """Show a new DashboardState on the header and card pages.
+
+        Arguments:
+        state -- the DashboardState, or None when no card was found
+        """
         self._has_cards = state is not None
         if state is None:
             self.title.setText(self._ui.words.t("empty.title"))
@@ -231,7 +278,11 @@ class MainWindow(QMainWindow):
         self.programs.show_state(state)
 
     def _set_badges(self, badges):
-        """Replace the header badges."""
+        """Replace the header badges.
+
+        Arguments:
+        badges -- the labels to show
+        """
         while self.badges.count():
             item = self.badges.takeAt(0)
             if item.widget() is not None:
@@ -241,7 +292,16 @@ class MainWindow(QMainWindow):
             self.badges.addWidget(badge)
 
     def _driver_banner(self, driver, text):
-        """Show one banner for every driver that has an update."""
+        """Show one banner for every driver that has an update.
+
+        NVIDIA and Mesa each report on their own but share one banner.
+        It shows the first driver's message that has one, and hides
+        only when neither has an update.
+
+        Arguments:
+        driver -- the DriverViewModel that reported
+        text -- its banner text, or '' for none
+        """
         self._banners[driver] = text
         self.driver_banner.show_text(next(
             (t for t in self._banners.values() if t), ""))
@@ -249,7 +309,11 @@ class MainWindow(QMainWindow):
     # ---- dialogs ------------------------------------------------------
 
     def _ask_restart(self, driver):
-        """Offer to restart the computer after a driver update."""
+        """Offer to restart the computer after a driver update.
+
+        Arguments:
+        driver -- the DriverViewModel whose update succeeded
+        """
         if self._ui.dialogs.confirm("restart.title",
                                     self._ui.words.t("restart.text")):
             driver.restart_computer()
@@ -265,12 +329,20 @@ class MainWindow(QMainWindow):
 
         Qt can place the list items before their padding is known,
         which made the page names overlap.
+
+        Arguments:
+        event -- Qt's show event, passed on
         """
         super().showEvent(event)
         self.nav.doItemsLayout()
 
     def _show_tray(self, on):
-        """Show or hide the tray icon; say so when there is no tray."""
+        """Show or hide the tray icon.
+
+        Arguments:
+        on -- True to show it; if the desktop has no tray, the panel
+              card says so instead
+        """
         if on and not TrayIcon.available():
             self._vms.panel.statusChanged.emit(
                 self._ui.words.t("panel_settings.no_tray"))
@@ -284,14 +356,28 @@ class MainWindow(QMainWindow):
         QApplication.quit()
 
     def _busy(self):
-        """Return True (after saying so) while a driver update runs."""
+        """Check for a running driver update, and warn if there is one.
+
+        Closing in the middle of an update could leave the system
+        half-updated, so the app refuses to quit then.
+
+        Returns:
+        True if an update is running.
+        """
         if any(d.is_updating for d in self._vms.drivers):
             self._ui.dialogs.warn("wait.title", "wait.text")
             return True
         return False
 
     def closeEvent(self, event):
-        """Close to the tray when it shows; otherwise quit."""
+        """Handle the window's close button.
+
+        With the tray icon showing, the window only hides and the app
+        keeps running in the tray; otherwise the app quits.
+
+        Arguments:
+        event -- Qt's close event, accepted or ignored
+        """
         if self.tray.isVisible():
             event.ignore()
             self.hide()

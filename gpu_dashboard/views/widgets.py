@@ -13,12 +13,23 @@ from PyQt6.QtWidgets import (
     QSizePolicy, QToolTip, QVBoxLayout, QWidget,
 )
 
+# Qt progress bars count in whole steps; 1000 steps gives a smooth bar
+# for a 0-1 share.
 PROGRESS_STEPS = 1000
 SECONDS_PER_MINUTE = 60
 
 
 def label(text="", name=None):
-    """Return a QLabel with an optional style name."""
+    """Make a one-line label.
+
+    Arguments:
+    text -- what it says
+    name -- its style name in app.qss (e.g. "secondary" for grey text),
+            or None for plain text
+
+    Returns:
+    The QLabel.
+    """
     widget = QLabel(text)
     if name:
         widget.setObjectName(name)
@@ -33,17 +44,39 @@ class Paragraph(QLabel):
     """
 
     def heightForWidth(self, width):
-        """Return the height needed at the width actually used."""
+        """Give the height needed at the width actually used.
+
+        Arguments:
+        width -- the width the layout offers
+
+        Returns:
+        The height for that width or the cap, whichever is narrower.
+        """
         return super().heightForWidth(min(width, self.maximumWidth()))
 
     def sizeHint(self):
-        """Ask for the full readable line length."""
+        """Ask for the full readable line length.
+
+        Returns:
+        The capped width and the height needed at it.
+        """
         width = self.maximumWidth()
         return QSize(width, self.heightForWidth(width))
 
 
 def paragraph(ui, name=None):
-    """Return a wrapping label capped at the readable line length."""
+    """Make a label for a sentence or more.
+
+    Lines are capped at about 60 characters: the GUI guidelines say
+    longer lines are hard to read.
+
+    Arguments:
+    ui -- the UiContext (for the theme)
+    name -- its style name in app.qss, or None
+
+    Returns:
+    The Paragraph.
+    """
     widget = Paragraph()
     if name:
         widget.setObjectName(name)
@@ -54,7 +87,14 @@ def paragraph(ui, name=None):
 
 
 def value_label():
-    """Return a form value: selectable, wrapping, full width."""
+    """Make the value side of a form row.
+
+    It wraps, uses the full width, and can be selected with the mouse
+    to copy it.
+
+    Returns:
+    The QLabel.
+    """
     widget = QLabel()
     widget.setWordWrap(True)
     widget.setTextInteractionFlags(
@@ -65,7 +105,14 @@ def value_label():
 
 
 def link_label(ui):
-    """Return a wrapping label whose links open in the web browser."""
+    """Make a paragraph whose links open in the web browser.
+
+    Arguments:
+    ui -- the UiContext
+
+    Returns:
+    The Paragraph.
+    """
     widget = paragraph(ui, "secondary")
     widget.setOpenExternalLinks(True)
     widget.setTextInteractionFlags(
@@ -74,7 +121,14 @@ def link_label(ui):
 
 
 def repolish(widget):
-    """Re-apply the style sheet after a style property changed."""
+    """Re-apply the style sheet after a style property changed.
+
+    Qt applies style sheets once; a rule that depends on a property
+    (e.g. [level="warning"]) only takes effect after this.
+
+    Arguments:
+    widget -- the widget whose property changed
+    """
     widget.style().unpolish(widget)
     widget.style().polish(widget)
 
@@ -83,7 +137,11 @@ class Card(QFrame):
     """A rounded panel."""
 
     def __init__(self, ui):
-        """Build an empty card with the theme's padding."""
+        """Build an empty card; add content to `self.body`.
+
+        Arguments:
+        ui -- the UiContext
+        """
         super().__init__()
         self.setObjectName("card")
         self.body = QVBoxLayout(self)
@@ -96,11 +154,16 @@ class StatusPill(QFrame):
     """A coloured dot plus a word, so meaning never rests on colour."""
 
     def __init__(self, ui):
-        """Build a hidden pill."""
+        """Build a hidden pill.
+
+        Arguments:
+        ui -- the UiContext
+        """
         super().__init__()
         self.setObjectName("pill")
         row = QHBoxLayout(self)
         gap = ui.theme.size("small_gap")
+        # Thinner at top and bottom than at the sides, like a pill.
         row.setContentsMargins(gap, gap // 3, gap, gap // 3)
         self.dot = label("", "dot")
         dot = ui.theme.size("dot")
@@ -111,7 +174,11 @@ class StatusPill(QFrame):
         self.hide()
 
     def show_status(self, status):
-        """Show a Status, or hide the pill for None."""
+        """Show a status.
+
+        Arguments:
+        status -- a Status, or None to hide the pill
+        """
         self.setVisible(status is not None)
         if status is not None:
             self.dot.setProperty("level", status.level)
@@ -123,7 +190,11 @@ class StatusIcon(QLabel):
     """A round icon for a status card: tick, !, i, cross or dots."""
 
     def __init__(self, ui):
-        """Build the icon at the theme's size."""
+        """Build the icon at the theme's size.
+
+        Arguments:
+        ui -- the UiContext
+        """
         super().__init__()
         self._w = ui.words
         self.setObjectName("statusIcon")
@@ -132,7 +203,14 @@ class StatusIcon(QLabel):
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
     def show_level(self, level):
-        """Show the icon for `level` (good, warning, info, ...)."""
+        """Show the icon for a level.
+
+        The symbol comes from the words file and the colour from the
+        style sheet, so the two always agree.
+
+        Arguments:
+        level -- good, warning, info, critical or busy
+        """
         self.setText(self._w.t("glyph." + level))
         self.setProperty("level", level)
         repolish(self)
@@ -143,40 +221,73 @@ class Sparkline(QWidget):
     means "steady". Hover to read any point."""
 
     def __init__(self, ui):
-        """Build an empty graph."""
+        """Build an empty graph.
+
+        Arguments:
+        ui -- the UiContext
+        """
         super().__init__()
         self._ui = ui
         self._graph = None
-        self._hover = None
+        self._hover = None    # index of the point under the mouse
         self.setMinimumHeight(ui.theme.size("graph_height"))
+        # Mouse moves arrive even without a button pressed (for hover).
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding,
                            QSizePolicy.Policy.Fixed)
 
     def set_graph(self, graph):
-        """Show a Graph from the ViewModel."""
+        """Show a Graph from the ViewModel.
+
+        Arguments:
+        graph -- the Graph
+        """
         self._graph = graph
         self.update()
 
     def _plot(self):
-        """Return the drawing area inside the widget."""
+        """Give the drawing area: the widget less a small margin, so
+        dots at the edges aren't cut off.
+
+        Returns:
+        The area as a QRectF.
+        """
         inset = self._ui.theme.size("graph_inset")
         return QRectF(inset, inset, self.width() - 2 * inset,
                       self.height() - 2 * inset)
 
     def _point(self, index, value):
-        """Return where point number `index` with `value` is drawn."""
+        """Work out where a point is drawn.
+
+        Arguments:
+        index -- the point's position in the values (0 is oldest)
+        value -- its value
+
+        Returns:
+        The QPointF in the widget.
+        """
         g = self._graph
         rect = self._plot()
+        # The x axis has room for `capacity` points. While the history
+        # is still filling up, the points sit at the right, so the
+        # newest is always at the right edge.
         capacity = max(g.capacity, len(g.values), 2)
-        offset = capacity - len(g.values)        # newest on the right
+        offset = capacity - len(g.values)
         x = rect.left() + rect.width() * (offset + index) / (capacity - 1)
+        # Values beyond the scale are drawn at its edge.
         clamped = min(max(value, g.y_min), g.y_max)
         share = (clamped - g.y_min) / (g.y_max - g.y_min)
         return QPointF(x, rect.bottom() - share * rect.height())
 
     def _segments(self):
-        """Return the runs of points between gaps (missing readings)."""
+        """Split the points into runs, broken where readings are missing.
+
+        A missing reading is drawn as a gap, not as a drop to zero,
+        which would look like a real reading.
+
+        Returns:
+        A list of runs, each a list of QPointF.
+        """
         segments, current = [], []
         for index, value in enumerate(self._graph.values):
             if value is None:
@@ -188,7 +299,13 @@ class Sparkline(QWidget):
         return [s for s in segments if s]
 
     def paintEvent(self, _event):
-        """Draw the baseline, the filled line and the newest point."""
+        """Draw the baseline, the filled line and the newest point.
+
+        Called by Qt whenever the graph needs drawing.
+
+        Arguments:
+        _event -- not used
+        """
         if self._graph is None:
             return
         theme = self._ui.theme
@@ -206,7 +323,12 @@ class Sparkline(QWidget):
         painter.end()
 
     def _draw_segment(self, painter, points):
-        """Draw one run of points as a filled line."""
+        """Draw one run of points as a line with a faint fill below.
+
+        Arguments:
+        painter -- the QPainter
+        points -- the run's QPointFs
+        """
         theme = self._ui.theme
         line = QPainterPath(points[0])
         for point in points[1:]:
@@ -226,7 +348,11 @@ class Sparkline(QWidget):
         painter.drawPath(line)
 
     def _draw_hover(self, painter):
-        """Draw the crosshair and dot at the point under the mouse."""
+        """Draw a dashed line and a dot at the point under the mouse.
+
+        Arguments:
+        painter -- the QPainter
+        """
         values = self._graph.values
         if self._hover is None or not 0 <= self._hover < len(values):
             return
@@ -241,7 +367,14 @@ class Sparkline(QWidget):
         self._dot(painter, point)
 
     def _dot(self, painter, point):
-        """Draw a data dot with a ring of surface colour around it."""
+        """Draw a data dot with a ring of background colour around it.
+
+        The ring keeps the dot visible where it sits on the line.
+
+        Arguments:
+        painter -- the QPainter
+        point -- where to draw it
+        """
         surface = self.palette().color(QPalette.ColorRole.Base)
         radius = self._ui.theme.size("graph_dot")
         painter.setPen(QPen(surface, 2))
@@ -249,7 +382,11 @@ class Sparkline(QWidget):
         painter.drawEllipse(point, radius, radius)
 
     def mouseMoveEvent(self, event):
-        """Show the value and time of the point under the mouse."""
+        """Show the value and time of the point under the mouse.
+
+        Arguments:
+        event -- the mouse event (for its position)
+        """
         g = self._graph
         if g is None or not g.values:
             return
@@ -257,6 +394,7 @@ class Sparkline(QWidget):
         capacity = max(g.capacity, len(g.values), 2)
         offset = capacity - len(g.values)
         share = (event.position().x() - rect.left()) / rect.width()
+        # The reverse of _point(): from x position to point index.
         index = round(share * (capacity - 1)) - offset
         self._hover = max(0, min(len(g.values) - 1, index))
         self.update()
@@ -264,7 +402,11 @@ class Sparkline(QWidget):
                           self._hover_text(), self)
 
     def _hover_text(self):
-        """Return "46 °C · 12 s ago" for the hovered point."""
+        """Write the hover text for the point under the mouse.
+
+        Returns:
+        e.g. "46 °C · 12 s ago", or "no reading" for a gap.
+        """
         w = self._ui.words
         g = self._graph
         value = g.values[self._hover]
@@ -278,11 +420,16 @@ class Sparkline(QWidget):
                        seconds=ago % SECONDS_PER_MINUTE)
         if value is None:
             return w.t("graph.no_reading", when=when)
+        # One decimal, without a useless ".0": 46.0 -> "46", 7.5 -> "7.5"
         shown = f"{value:,.1f}".rstrip("0").rstrip(".")
         return w.t("graph.tooltip", value=shown, unit=g.unit, when=when)
 
     def leaveEvent(self, _event):
-        """Hide the crosshair when the mouse leaves."""
+        """Hide the crosshair when the mouse leaves.
+
+        Arguments:
+        _event -- not used
+        """
         self._hover = None
         QToolTip.hideText()
         self.update()
@@ -292,7 +439,11 @@ class StatTile(Card):
     """One Overview tile: title, status, big figure, caption, graph."""
 
     def __init__(self, ui):
-        """Build an empty tile."""
+        """Build an empty tile.
+
+        Arguments:
+        ui -- the UiContext
+        """
         super().__init__(ui)
         self._w = ui.words
         top = QHBoxLayout()
@@ -305,6 +456,7 @@ class StatTile(Card):
         figures = QHBoxLayout()
         self.value = label("", "tileValue")
         self.unit = label("", "tileUnit")
+        # The unit sits on the same text baseline as the big number.
         figures.addWidget(self.value, 0, Qt.AlignmentFlag.AlignBaseline)
         figures.addWidget(self.unit, 0, Qt.AlignmentFlag.AlignBaseline)
         figures.addStretch()
@@ -322,12 +474,17 @@ class StatTile(Card):
         self.body.addWidget(self.window)
 
     def show_tile(self, tile):
-        """Show a Tile from the ViewModel."""
+        """Show a Tile from the ViewModel.
+
+        Arguments:
+        tile -- the Tile
+        """
         self.title.setText(tile.title)
         self.value.setText(tile.value)
         self.unit.setText(tile.unit)
         self.caption.setText(tile.caption)
         self.pill.show_status(tile.status)
+        # app.qss greys out tiles marked muted.
         self.setProperty("muted", not tile.available)
         repolish(self)
         self.bar.setVisible(tile.progress is not None)
@@ -350,7 +507,12 @@ class Banner(QFrame):
     clicked = pyqtSignal()
 
     def __init__(self, ui, button_key):
-        """Build a hidden banner whose button reads `button_key`."""
+        """Build a hidden banner.
+
+        Arguments:
+        ui -- the UiContext
+        button_key -- the words key of its button's text
+        """
         super().__init__()
         self.setObjectName("banner")
         row = QHBoxLayout(self)
@@ -366,7 +528,11 @@ class Banner(QFrame):
         self.hide()
 
     def show_text(self, text):
-        """Show `text`, or hide the banner when it's empty."""
+        """Show the banner with some text.
+
+        Arguments:
+        text -- what it says, or '' to hide it
+        """
         self.text.setText(text)
         self.setVisible(bool(text))
 
@@ -382,13 +548,22 @@ class CardSelector(QWidget):
         self._row = QHBoxLayout(self)
         self._row.setContentsMargins(0, 0, 0, 0)
         self._group = QButtonGroup(self)
+        # Only one button can be pressed at a time, like radio buttons.
         self._group.setExclusive(True)
         self._group.idClicked.connect(self.chosen)
         self._names = ()
         self.hide()
 
     def show_choices(self, names, selected):
-        """Show one button per card name, with `selected` pressed."""
+        """Show one button per card, with the shown one pressed.
+
+        The buttons are only rebuilt when the cards change, not on
+        every reading.
+
+        Arguments:
+        names -- every card's name
+        selected -- the index of the card shown
+        """
         if names != self._names:
             self._rebuild(names)
         button = self._group.button(selected)
@@ -397,7 +572,11 @@ class CardSelector(QWidget):
         self.setVisible(len(names) > 1)
 
     def _rebuild(self, names):
-        """Replace the buttons with one per name."""
+        """Replace the buttons with one per name.
+
+        Arguments:
+        names -- every card's name
+        """
         for button in self._group.buttons():
             self._group.removeButton(button)
             button.deleteLater()

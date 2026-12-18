@@ -9,18 +9,36 @@ class Dialogs:
     """The app's question and warning boxes, worded from the words file."""
 
     def __init__(self, words):
-        """Use `words` for the box titles and texts."""
+        """Set up the dialogs.
+
+        Arguments:
+        words -- the Words service
+        """
         self._w = words
+        # The window the boxes open over; set by MainWindow.
         self.parent = None
 
     def confirm(self, title_key, text):
-        """Return True when the person answers Yes to `text`."""
+        """Ask a yes-or-no question.
+
+        Arguments:
+        title_key -- the words key of the box's title
+        text -- the question, already in words
+
+        Returns:
+        True if the person answered Yes.
+        """
         answer = QMessageBox.question(self.parent, self._w.t(title_key),
                                       text)
         return answer == QMessageBox.StandardButton.Yes
 
     def warn(self, title_key, text_key):
-        """Show a warning box."""
+        """Show a warning box.
+
+        Arguments:
+        title_key -- the words key of the box's title
+        text_key -- the words key of the warning
+        """
         QMessageBox.warning(self.parent, self._w.t(title_key),
                             self._w.t(text_key))
 

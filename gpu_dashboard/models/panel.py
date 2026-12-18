@@ -11,9 +11,16 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+# The figures the panel can show, in the order they appear on it.
 PANEL_FIGURES = ("temp", "util", "memory", "power", "clock", "fan")
+# What a new panel widget shows until the person chooses.
 DEFAULT_FIGURES = ("temp", "util")
+# The choices are kept in a small JSON file (not Qt's settings file) so
+# the panel reader can read them without loading Qt.
 CONFIG_NAME = "panel.json"
+# The start-at-login entry: desktops start every .desktop file in
+# ~/.config/autostart when the person logs in. --panel starts the app
+# hidden in the tray.
 AUTOSTART_NAME = "gpu-dashboard.desktop"
 AUTOSTART_TEXT = """[Desktop Entry]
 Type=Application
@@ -33,18 +40,37 @@ class PanelConfig:
 
 
 def config_home():
-    """Return the folder for the user's settings (~/.config)."""
+    """Find the folder where programs keep a person's settings.
+
+    Returns:
+    $XDG_CONFIG_HOME if the person set one, otherwise ~/.config (the
+    freedesktop.org standard).
+    """
     return Path(os.environ.get("XDG_CONFIG_HOME")
                 or Path.home() / ".config")
 
 
 def config_path():
-    """Return the panel settings file."""
+    """Give the panel settings file's path.
+
+    Returns:
+    ~/.config/gpu-dashboard/panel.json
+    """
     return config_home() / "gpu-dashboard" / CONFIG_NAME
 
 
 def load_config(path=None):
-    """Return the saved PanelConfig, or the default one."""
+    """Read the panel choices.
+
+    Arguments:
+    path -- the settings file; by default config_path() (tests pass
+            their own)
+
+    Returns:
+    The saved PanelConfig, or the default one when nothing is saved or
+    the file is damaged. Unknown figure names are dropped, so an old
+    or hand-edited file can't break the panel.
+    """
     try:
         data = json.loads(Path(path or config_path()).read_text())
     except (OSError, ValueError):
@@ -55,7 +81,12 @@ def load_config(path=None):
 
 
 def save_config(config, path=None):
-    """Save `config` for the panel reader."""
+    """Save the panel choices, for the panel reader to pick up.
+
+    Arguments:
+    config -- the PanelConfig
+    path -- the settings file; by default config_path()
+    """
     target = Path(path or config_path())
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps({"figures": list(config.figures),
@@ -63,28 +94,59 @@ def save_config(config, path=None):
 
 
 def app_root():
-    """Return the folder holding the gpu_dashboard package."""
+    """Find the folder this copy of the app runs from.
+
+    Returns:
+    The folder that holds the gpu_dashboard package, e.g.
+    ~/.local/share/gpu-dashboard for an installed copy.
+    """
     return Path(sys.modules["gpu_dashboard"].__file__).resolve().parent.parent
 
 
 def launch_command(module):
-    """Return the command that runs `module` of this copy of the app."""
+    """Build a command line that runs part of this copy of the app.
+
+    The panel widget and the start-at-login entry run outside the app,
+    so they need the full command: this Python, with this copy's
+    folder on PYTHONPATH (it isn't installed system-wide).
+
+    Arguments:
+    module -- e.g. "gpu_dashboard" or "gpu_dashboard.panel_cli"
+
+    Returns:
+    The command as one line, with every part quoted for the shell so
+    folders with spaces work.
+    """
     return shlex.join(["env", f"PYTHONPATH={app_root()}", sys.executable,
                        "-m", module])
 
 
 def is_plasma():
-    """Return True on the KDE Plasma desktop."""
+    """Tell whether this is the KDE Plasma desktop.
+
+    Returns:
+    True on Plasma (XDG_CURRENT_DESKTOP contains "KDE"). Other
+    desktops get the tray icon instead of the Plasma widget.
+    """
     return "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper()
 
 
 def autostart_path():
-    """Return the start-at-login file."""
+    """Give the start-at-login file's path.
+
+    Returns:
+    ~/.config/autostart/gpu-dashboard.desktop
+    """
     return config_home() / "autostart" / AUTOSTART_NAME
 
 
 def set_autostart(name, enabled):
-    """Create or remove the start-at-login file (starts in the tray)."""
+    """Switch starting at login on or off.
+
+    Arguments:
+    name -- the app's name, from the words file
+    enabled -- True writes the start-at-login file; False removes it
+    """
     path = autostart_path()
     if not enabled:
         path.unlink(missing_ok=True)

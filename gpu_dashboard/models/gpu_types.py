@@ -16,14 +16,19 @@ class PciCard:
 class GpuProcess:
     """A program using the graphics card."""
 
-    pid: int
-    kind_key: str    # words key: graphics, compute or both
-    path: str
-    memory_mib: int = None
+    pid: int          # process number, as in the System Monitor
+    kind_key: str     # words key: graphics, compute or both
+    path: str         # the program's full path
+    memory_mib: int = None   # video memory it uses; None if not reported
 
     @property
     def name(self):
-        """Return the program's file name without its folder."""
+        """Give the program's file name without its folder.
+
+        Returns:
+        e.g. "blender" for "/usr/bin/blender"; the whole path if it
+        has no folder part.
+        """
         return self.path.rstrip("/").rsplit("/", 1)[-1] or self.path
 
 
@@ -31,10 +36,10 @@ class GpuProcess:
 class Thresholds:
     """Temperatures the card itself says matter (°C)."""
 
-    slowdown_c: int = None
-    shutdown_c: int = None
-    max_operating_c: int = None
-    target_c: int = None
+    slowdown_c: int = None        # the card slows itself down to cool
+    shutdown_c: int = None        # the card switches off to protect itself
+    max_operating_c: int = None   # highest temperature it is made for
+    target_c: int = None          # temperature the fan aims to hold
 
 
 @dataclass(frozen=True)
@@ -43,6 +48,11 @@ class GpuInfo:
 
     A figure the card can't report is None. `unavailable` gives, per
     figure, the words key explaining why.
+
+    Units: temperatures in °C, memory in MiB, power in watts, clocks
+    in MHz, fan and load ("util") in percent. The names follow
+    nvidia-smi's fields where they exist (clk_gr is the graphics
+    clock, util_enc the video encoder's load).
     """
 
     slot: str
@@ -93,5 +103,12 @@ class GpuInfo:
     unavailable: tuple = ()     # ((figure, words key), ...)
 
     def reason(self, figure):
-        """Return the words key for why `figure` is missing, or ''."""
+        """Say why a figure is missing.
+
+        Arguments:
+        figure -- the figure's name, e.g. "fan"
+
+        Returns:
+        The words key explaining why, or '' if no reason is known.
+        """
         return dict(self.unavailable).get(figure, "")

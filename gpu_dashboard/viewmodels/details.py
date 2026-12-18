@@ -9,11 +9,14 @@ from dataclasses import dataclass
 from .format import joined, number, with_unit
 
 GIB_IN_MIB = 1024
+# prime-select's answer (Ubuntu's hybrid-graphics tool) to badge words.
 HYBRID_MODES = {
     "on-demand": "badge.hybrid.on_demand",
     "nvidia": "badge.hybrid.nvidia",
     "intel": "badge.hybrid.off",
 }
+# Kernel driver names to how they are described; any other driver
+# ("amdgpu", "i915") is shown by its own name.
 DRIVER_NAMES = {
     "nvidia": "driver.name.nvidia", "nouveau": "driver.name.nouveau",
     "none": "driver.name.none",
@@ -24,9 +27,9 @@ DRIVER_NAMES = {
 class Header:
     """The page title, subtitle and badges for the selected card."""
 
-    title: str
-    subtitle: str
-    badges: tuple
+    title: str      # the card's name
+    subtitle: str   # memory, PCIe link and system, joined
+    badges: tuple   # short labels: driver, CUDA or Mesa, hybrid mode
 
 
 @dataclass(frozen=True)
@@ -34,11 +37,22 @@ class DetailGroup:
     """One card on the Details page: a title and (label, value) rows."""
 
     title: str
-    rows: tuple
+    rows: tuple     # ((label, value), ...); rows without a value removed
 
 
 def display_name(words, gpu):
-    """Return the card's name with its make in front, once."""
+    """Write the card's name with its make in front, once.
+
+    lspci gives "GeForce GTX 1650" (no make) but nvidia-smi gives
+    "NVIDIA GeForce GTX 1650"; this makes both read the same.
+
+    Arguments:
+    words -- the Words service
+    gpu -- the GpuInfo
+
+    Returns:
+    e.g. "NVIDIA GeForce GTX 1650".
+    """
     vendor = words.t("vendor." + gpu.vendor)
     if gpu.name.lower().startswith(vendor.lower()):
         return gpu.name
@@ -46,8 +60,20 @@ def display_name(words, gpu):
 
 
 def build_header(words, gpu, context):
-    """Return the Header; `context` is (OS name, hybrid mode)."""
+    """Build the page header for the selected card.
+
+    Arguments:
+    words -- the Words service
+    gpu -- the GpuInfo
+    context -- (system name, hybrid-graphics mode), passed together to
+               keep to three arguments
+
+    Returns:
+    The Header.
+    """
     os_name, hybrid = context
+    # Each part is either words or a false value; joined() skips the
+    # false ones, so unknown parts simply don't appear.
     memory = (words.t("header.shared") if gpu.shared_memory else
               gpu.mem_total and words.t(
                   "header.memory", value=round(gpu.mem_total / GIB_IN_MIB)))
@@ -59,7 +85,17 @@ def build_header(words, gpu, context):
 
 
 def _badges(words, gpu, hybrid):
-    """Return the badges: driver, CUDA or Mesa, and hybrid mode."""
+    """Make the header's badges.
+
+    Arguments:
+    words -- the Words service
+    gpu -- the GpuInfo
+    hybrid -- the hybrid-graphics mode, or ''
+
+    Returns:
+    A tuple of labels. AMD and Intel: kernel driver and Mesa version.
+    NVIDIA: driver version, CUDA version and hybrid mode.
+    """
     if gpu.vendor != "nvidia":
         return tuple(b for b in (
             words.t("badge.kernel_driver", driver=gpu.kernel_driver),
@@ -74,7 +110,16 @@ def _badges(words, gpu, hybrid):
 
 
 def _nvidia_driver_badge(words, gpu):
-    """Return the badge describing which NVIDIA driver is in use."""
+    """Describe which driver runs an NVIDIA card.
+
+    Arguments:
+    words -- the Words service
+    gpu -- the GpuInfo
+
+    Returns:
+    "Driver 580.95.05"; a note that the free nouveau driver is in use
+    (no live figures with it); or "no driver".
+    """
     if gpu.kernel_driver == "nvidia" and gpu.driver_version:
         return words.t("badge.driver", version=gpu.driver_version)
     if gpu.kernel_driver == "nouveau":
@@ -83,7 +128,17 @@ def _nvidia_driver_badge(words, gpu):
 
 
 def build_details(words, gpu, hybrid):
-    """Return the DetailGroups for one card, empty rows left out."""
+    """Build the Details page for one card.
+
+    Arguments:
+    words -- the Words service
+    gpu -- the GpuInfo
+    hybrid -- the hybrid-graphics mode, or ''
+
+    Returns:
+    A tuple of DetailGroups. Rows without a value, and groups with no
+    rows at all, are left out.
+    """
     w = words
     th = gpu.thresholds
     groups = (
@@ -145,7 +200,16 @@ def build_details(words, gpu, hybrid):
 
 
 def _memory_rows(words, gpu):
-    """Return the memory rows, or the "shared" row for integrated chips."""
+    """Make the Memory group's rows.
+
+    Arguments:
+    words -- the Words service
+    gpu -- the GpuInfo
+
+    Returns:
+    The rows; a single "shares the computer's memory" row for
+    built-in chips.
+    """
     if gpu.shared_memory:
         return (("details.memory_total", words.t("tile.memory.shared")),)
     return (
@@ -159,18 +223,45 @@ def _memory_rows(words, gpu):
 
 
 def _group(words, title_key, rows):
-    """Return a DetailGroup keeping only rows that have a value."""
+    """Make one Details group.
+
+    Arguments:
+    words -- the Words service
+    title_key -- the group title's words key
+    rows -- ((label key, value), ...)
+
+    Returns:
+    The DetailGroup, with only the rows that have a value.
+    """
     return DetailGroup(words.t(title_key), tuple(
         (words.t(label), value) for label, value in rows if value))
 
 
 def _u(words, value, unit_key):
-    """Return a value with its unit, or '' when there's no value."""
+    """Write a value with its unit for a Details row.
+
+    Arguments:
+    words -- the Words service
+    value -- the number, or None
+    unit_key -- the unit's words key
+
+    Returns:
+    e.g. "46 °C", or '' so the row is left out.
+    """
     return "" if value is None else with_unit(words, value, unit_key)
 
 
 def _of(words, value, maximum):
-    """Return "1,234 of 1,785 MHz", or just the value, or ''."""
+    """Write a clock with its maximum.
+
+    Arguments:
+    words -- the Words service
+    value -- the clock in MHz, or None
+    maximum -- the highest clock in MHz, or None
+
+    Returns:
+    "1,234 of 1,785 MHz", just "1,234 MHz", or ''.
+    """
     if value is None:
         return ""
     if maximum is None:
@@ -180,7 +271,16 @@ def _of(words, value, maximum):
 
 
 def _pcie(words, gen, width):
-    """Return "Gen 3 ×16", or '' when unknown."""
+    """Write a PCIe link.
+
+    Arguments:
+    words -- the Words service
+    gen -- the PCIe generation, or None
+    width -- the number of lanes, or None
+
+    Returns:
+    e.g. "Gen 3 ×16", or '' when either is unknown.
+    """
     if not gen or not width:
         return ""
     return words.t("details.pcie_value", gen=gen, width=width)

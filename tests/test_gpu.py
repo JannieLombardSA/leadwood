@@ -17,7 +17,13 @@ QUERY_ROW = ("00000000:01:00.0, 0, NVIDIA GeForce GTX 1650, 46, [N/A], "
 
 
 def write(root, relative, text):
-    """Create a file under `root` holding `text`."""
+    """Create a pretend /sys file.
+
+    Arguments:
+    root -- the pretend /sys folder
+    relative -- the file's path inside it
+    text -- what the file holds
+    """
     path = Path(root) / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)

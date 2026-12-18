@@ -15,7 +15,14 @@ from .viewmodels.panel_text import panel_reading
 
 
 def main():
-    """Print the current reading and return 0."""
+    """Print one reading as JSON for the Plasma widget.
+
+    The output looks like {"text": "46 °C · 37 %", "level": "good",
+    "title": "...", "tooltip": "..."}; the widget's QML reads it.
+
+    Returns:
+    0, the exit code for success.
+    """
     words = Words()
     reading = panel_reading(words, GpuService().read(live=True),
                             load_config())
