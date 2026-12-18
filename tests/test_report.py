@@ -82,7 +82,7 @@ class DataFileTests(unittest.TestCase):
     def test_every_area_has_a_name(self):
         """Every area in areas.json has words in the language file."""
         areas = json.loads((RESOURCES / "report" / "areas.json").read_text())
-        keys = Words().keys()
+        keys = Words("en-GB").keys()
         for area in areas["areas"]:
             self.assertIn(area, keys)
         for _, area in areas["modules"]:
@@ -90,7 +90,7 @@ class DataFileTests(unittest.TestCase):
 
     def test_this_version_has_release_notes(self):
         """A release can't go out without its "What's new" notes."""
-        self.assertTrue(Words().release_notes(__version__),
+        self.assertTrue(Words("en-GB").release_notes(__version__),
                         f"add notes for {__version__} to "
                         f"{LANG_DIR / 'whats-new.en-GB.json'}")
 

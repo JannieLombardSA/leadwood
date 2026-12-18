@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.5
+
+- **Afrikaans**: the whole app, its messages and its release notes are now also in
+  Afrikaans. Choose under Settings and about → Language; "same as the computer" follows the
+  desktop's language. The change shows after the app restarts; the panel widget follows too.
+- Numbers are written the language's way (1,785.5 in English, 1 785,5 in Afrikaans).
+- Anything a translation is missing is shown in English instead of a blank.
+- Adding a language is one new words file, with no code change (see README).
+
 ## 0.3.4
 
 - **Report a problem**: point at the part of the app that isn't working (or pick it from a

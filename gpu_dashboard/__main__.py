@@ -26,6 +26,7 @@ from .viewmodels.app_update_viewmodel import AppUpdateViewModel
 from .viewmodels.context import AppContext
 from .viewmodels.dashboard_viewmodel import DashboardViewModel
 from .viewmodels.driver_viewmodel import DriverViewModel
+from .viewmodels.language_viewmodel import LanguageViewModel
 from .viewmodels.panel_viewmodel import PanelViewModel
 from .viewmodels.report_viewmodel import ReportViewModel
 from .views.main_window import ICON_FILE, MainWindow
@@ -46,6 +47,7 @@ class ViewModels:
     updates: AppUpdateViewModel     # the app's own updates
     panel: PanelViewModel           # the panel widget setting
     report: ReportViewModel         # "Report a problem"
+    language: LanguageViewModel     # the Language choice
 
 
 def build_view_models(context):
@@ -63,7 +65,8 @@ def build_view_models(context):
          for kind in ("nvidia", "mesa")],
         AppUpdateViewModel(context),
         PanelViewModel(context),
-        ReportViewModel(context))
+        ReportViewModel(context),
+        LanguageViewModel(context))
 
 
 def refresh_menu(words):
@@ -116,8 +119,8 @@ def main():
     theme = Theme()
     theme.apply(app)
     os_info = OsInfo.current()
-    LOG.info("Starting version %s on %s (%s), Python %s, Qt %s",
-             __version__, os_info.name,
+    LOG.info("Starting version %s in %s on %s (%s), Python %s, Qt %s",
+             __version__, words.language, os_info.name,
              os.environ.get("XDG_CURRENT_DESKTOP", "unknown desktop"),
              platform.python_version(), QT_VERSION_STR)
     context = AppContext(words, Settings(), os_info, GpuService(),

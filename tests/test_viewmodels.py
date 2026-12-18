@@ -7,7 +7,7 @@ from gpu_dashboard.services.words import Words
 from gpu_dashboard.viewmodels.details import build_details, display_name
 from gpu_dashboard.viewmodels.tiles import TileBuilder, temperature_status
 
-WORDS = Words()
+WORDS = Words("en-GB")
 EMPTY_HISTORY = {f: () for f in ("temp", "util", "memory", "power",
                                  "clock", "fan")}
 

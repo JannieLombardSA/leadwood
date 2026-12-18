@@ -1,0 +1,19 @@
+{
+  "_about": "Kort vrystellingsnotas wat een keer na 'n bywerking in die program gewys word, nuutste weergawe eerste. Dieselfde weergawes as whats-new.en-GB.json.",
+  "0.3.5": [
+    "GPU Dashboard is nou ook in Afrikaans beskikbaar. Kies die taal onder Instellings en meer.",
+    "Getalle word nou volgens die taal geskryf, byvoorbeeld 1 785,5 in Afrikaans."
+  ],
+  "0.3.4": [
+    "Meld 'n probleem aan: wys na die deel van die program wat nie werk nie, sê wat gebeur het, en stuur dit deur GitHub na die ontwikkelaar.",
+    "As iets binne die program verkeerd loop, sê dit nou vir jou en bied aan om dit aan te meld, in plaas daarvan om stil te misluk.",
+    "Instellings en meer: maak die logvouer oop, meld 'n probleem aan, en lees hierdie notas weer.",
+    "Hierdie notas verskyn een keer na elke bywerking."
+  ],
+  "0.3.3": [
+    "Agter die skerms: die kode is volledig gedokumenteer. Niks het verander aan hoe die program werk nie."
+  ],
+  "0.3.2": [
+    "Die paneelwidget wys nou op die KDE Plasma-paneel (dit was onsigbaar)."
+  ]
+}

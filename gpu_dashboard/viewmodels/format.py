@@ -10,12 +10,13 @@ def number(words, value, digits=0):
     digits -- how many decimals to show
 
     Returns:
-    The number with thousands separators (e.g. "4,096"), or the
+    The number with the language's separators (e.g. "4,096" in
+    English, "4 096" in Afrikaans), or the
     "no value" mark (a dash) when it is None.
     """
     if value is None:
         return words.t("value.none")
-    return f"{value:,.{digits}f}"
+    return words.number(value, digits)
 
 
 def with_unit(words, value, unit_key):

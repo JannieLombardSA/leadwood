@@ -64,7 +64,7 @@ def read_number(path, scale=1.0):
 - **Data in data files, not in code.** Words in `resources/lang/en-GB.json`, release notes in
   `resources/lang/whats-new.en-GB.json`, the reportable areas in `resources/report/areas.json`,
   colours and sizes in `resources/style/tokens.json`, the look in `resources/style/app.qss`.
-- **One place for each thing.** One words file (a translation is a copy of it), one style
+- **One place for each thing.** One words file per language (a translation is a copy of the English one, and the tests check it has every key and placeholder), one style
   file with tokens, one theme service, one log set-up. A change is made once.
 - **Logging.** Daily log files in `~/.local/state/gpu-dashboard/logs`, kept 14 days.
 - **Errors never crash the app.** Slow work runs in the background; a failure becomes a

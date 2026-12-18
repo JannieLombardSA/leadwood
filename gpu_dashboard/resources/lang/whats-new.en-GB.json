@@ -1,5 +1,9 @@
 {
   "_about": "Short release notes shown inside the app once after an update, newest version first. One entry per version: a list of short lines in plain words for people, not developers. Add the new version's entry before every release; a translation is a copy of this file with the same versions.",
+  "0.3.5": [
+    "GPU Dashboard is now also available in Afrikaans. Choose the language under Settings and about.",
+    "Numbers are now written the way the language writes them, for example 1 785,5 in Afrikaans."
+  ],
   "0.3.4": [
     "Report a problem: point at the part of the app that isn't working, say what happened, and send it to the developer through GitHub.",
     "If something goes wrong inside the app, it now tells you and offers to report it, instead of failing silently.",

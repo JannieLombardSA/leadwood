@@ -388,7 +388,7 @@
   "report.send.intro": "This is exactly what the developer will see. Nothing has been sent yet.",
   "report.send.include_log": "Include the app's recent log (helps find the cause)",
   "report.send.log_note": "The log lists what the app did just before. Your user name and home folder are removed from it.",
-  "report.send.how": "Open on GitHub opens your browser with this report filled in. Sign in to GitHub (a free account), check it, and click Submit. Nothing is sent before you do.",
+  "report.send.how": "Open on GitHub opens your browser with this report filled in. Sign in to GitHub (a free account), check it, and click the button that creates the issue. Nothing is sent before you do.",
   "report.missing.where": "Choose where the problem is to go on.",
   "report.missing.what": "Write a few words about what happened to go on.",
   "report.back": "Back",
@@ -398,8 +398,8 @@
   "report.copy": "Copy report",
   "report.copy_tip": "Copy the whole report, to paste or email it yourself",
   "report.copied": "The report has been copied.",
-  "report.done": "Your browser has opened GitHub with the report filled in. Sign in if asked, then click Submit. Thank you.",
-  "report.done_paste": "Your browser has opened GitHub. The report was too long to fill in completely, so it has been copied: click in the issue's text, select it all, and paste. Then click Submit. Thank you.",
+  "report.done": "Your browser has opened GitHub with the report filled in. Sign in if asked, then click the button that creates the issue. Thank you.",
+  "report.done_paste": "Your browser has opened GitHub. The report was too long to fill in completely, so it has been copied: click in the issue's text, select it all, and paste. Then click the button that creates the issue. Thank you.",
   "report.no_github": "This copy of GPU Dashboard has no GitHub project set up. The report has been copied, so you can paste it into an email to whoever gave you the app.",
   "report.card_line": "{name}: driver {driver}, version {version}",
   "report.h.where": "Where",
@@ -417,5 +417,11 @@
   "whats_new.none": "There are no notes for this version.",
   "about.open_logs": "Open log folder",
   "about.open_logs_tip": "The log files say exactly what the app did and where anything went wrong",
-  "about.whats_new": "What's new"
+  "about.whats_new": "What's new",
+  "language.name": "English",
+  "number.group": ",",
+  "number.decimal": ".",
+  "settings.language": "Language",
+  "settings.language_system": "Same as the computer ({name})",
+  "settings.language_note": "The new language shows after GPU Dashboard restarts."
 }

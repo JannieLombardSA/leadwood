@@ -436,7 +436,8 @@ class Sparkline(QWidget):
         if value is None:
             return w.t("graph.no_reading", when=when)
         # One decimal, without a useless ".0": 46.0 -> "46", 7.5 -> "7.5"
-        shown = f"{value:,.1f}".rstrip("0").rstrip(".")
+        digits = 0 if float(value).is_integer() else 1
+        shown = w.number(value, digits)
         return w.t("graph.tooltip", value=shown, unit=g.unit, when=when)
 
     def leaveEvent(self, _event):

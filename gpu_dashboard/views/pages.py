@@ -4,7 +4,8 @@ state and passes clicks back; no hardware or driver logic lives here."""
 from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QFormLayout, QGridLayout,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QFormLayout,
+    QGridLayout,
     QHBoxLayout, QHeaderView, QPlainTextEdit, QProgressBar, QPushButton,
     QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
     QWidget,
@@ -552,6 +553,7 @@ class SettingsPage(QWidget):
         self._ui = ui
         self._updates = vms.updates
         self._report = vms.report
+        self._language = vms.language
         updates = vms.updates
         content = QWidget()
         layout = page_layout(ui, content)
@@ -611,7 +613,44 @@ class SettingsPage(QWidget):
         privacy = paragraph(ui, "secondary")
         privacy.setText(w.t("settings.privacy"))
         card.body.addWidget(privacy)
+        card.body.addLayout(self._language_row())
         return card
+
+    def _language_row(self):
+        """Build the Language choice and its note.
+
+        Returns:
+        Its layout.
+        """
+        ui = self._ui
+        w = ui.words
+        vm = self._language
+        column = QVBoxLayout()
+        row = QHBoxLayout()
+        row.addWidget(label(w.t("settings.language")))
+        choice = QComboBox()
+        for key, name in vm.choices():
+            choice.addItem(name, key)
+        choice.setCurrentIndex(max(0, choice.findData(vm.current())))
+        note = paragraph(ui, "secondary")
+        note.setText(w.t("settings.language_note"))
+        note.hide()
+
+        def chosen(index):
+            """Save the chosen language and say when it takes effect.
+
+            Arguments:
+            index -- the chosen entry
+            """
+            vm.set_choice(choice.itemData(index))
+            note.show()
+
+        choice.currentIndexChanged.connect(chosen)
+        row.addWidget(choice)
+        row.addStretch()
+        column.addLayout(row)
+        column.addWidget(note)
+        return column
 
     def _updates_card(self):
         """Build the App updates card, which names where updates come from.

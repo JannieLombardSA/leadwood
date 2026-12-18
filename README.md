@@ -158,3 +158,16 @@ they start.
 ## Licence
 
 GPL-3.0-or-later (see [LICENSE](LICENSE)). PyQt6 is GPL-licensed, so the app is too.
+
+## Languages
+
+GPU Dashboard is available in English and Afrikaans. Choose under
+Settings and about → Language.
+
+To add a language, copy `gpu_dashboard/resources/lang/en-GB.json` to a
+file named after the language (for example `de-DE.json`), translate
+every value (keep the `{name}` parts exactly as they are), set
+`language.name`, `number.group` and `number.decimal`, and add a
+`whats-new.de-DE.json` with the release notes. The tests check that the
+new file has every key and placeholder.
+
