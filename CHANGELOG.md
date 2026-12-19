@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0
+
+- **Renamed to Leadwood.** Now that the app watches the processor and memory too, the old
+  name no longer fitted, and it was hard to find among the many projects called
+  "GPU dashboard". The project now lives at github.com/JannieLombardSA/leadwood (the old
+  address forwards there).
+- **Existing copies move over by themselves**: update as usual, and on its first start
+  Leadwood moves the settings, language choice and logs from the old folders, replaces the
+  old menu and start-at-login entries, and removes the old install folder. The Plasma panel
+  widget stays where it was on the panel. The processor power reader and its password
+  choice are not affected.
+- The menu entry now has the reverse-domain ID `io.github.jannielombardsa.Leadwood`, and
+  finds the app for searches such as "system monitor", "cpu" or "gpu dashboard".
+- A short description ("Graphics and system monitor") now shows under the name.
+
 ## 0.4.4
 
 - **Says when built-in graphics are switched off**: if the processor has Intel or AMD

@@ -1,4 +1,6 @@
-# GPU Dashboard
+# Leadwood
+
+**Graphics card and system monitor for Linux** (called *GPU Dashboard* until version 0.5.0).
 
 A free, open-source Linux app that shows how your graphics card is doing and keeps its
 driver up to date. It works with **NVIDIA, AMD and Intel** graphics and finds your cards by
@@ -65,7 +67,7 @@ choose) and the processor's and memory's (CPU temperature, CPU load, RAM), for e
 **Report a problem**: click **Report a problem** (bottom left, or Ctrl+Shift+R). Point at the
 part of the app that isn't working (or choose it from a list), say what happened, and check
 exactly what will be sent. Click **Send** and it goes straight to this project's
-[GitHub issues](https://github.com/JannieLombardSA/gpu-dashboard/issues) as a public issue.
+[GitHub issues](https://github.com/JannieLombardSA/leadwood/issues) as a public issue.
 **You don't need a GitHub account** and nothing is sent before you click Send. Your user name
 and home folder are removed from the report.
 
@@ -84,7 +86,7 @@ fail silently. A bar says what part was affected and offers **Report it**, with 
 the exact file and line already attached.
 
 **Logs**: everything the app does is written to daily log files in
-`~/.local/state/gpu-dashboard/logs` (kept for two weeks), each line with the time, the part of the
+`~/.local/state/leadwood/logs` (kept for two weeks), each line with the time, the part of the
 app and the exact function and line. **Settings and about → Open log folder** opens them.
 
 **What's new**: after an update the app shows a short note of what changed, once. It can be
@@ -105,7 +107,7 @@ Works in light and dark themes and follows your desktop's look.
 
 | What | Where it comes from | How it's checked |
 |---|---|---|
-| **The app itself** and its updates | This repository's GitHub releases only: <https://github.com/JannieLombardSA/gpu-dashboard/releases> | Each release ships a `SHA256SUMS` file. The app refuses an update whose checksum doesn't match, and changes nothing. |
+| **The app itself** and its updates | This repository's GitHub releases only: <https://github.com/JannieLombardSA/leadwood/releases> | Each release ships a `SHA256SUMS` file. The app refuses an update whose checksum doesn't match, and changes nothing. |
 | **NVIDIA drivers** and **Mesa** (AMD and Intel) | Packaged and signed by your Linux distribution, downloaded from its own official repositories with its own package manager. Never nvidia.com's `.run` installer or a website. | Your package manager's normal signature checks (apt, dnf or pacman). |
 
 The Driver page looks the sources up on your own computer and shows who made the driver,
@@ -154,7 +156,7 @@ It only uses the network for two things:
 ## How the code is organised (MVVM)
 
 ```
-gpu_dashboard/
+leadwood/
 ├── models/                  plain Python, no Qt, unit-tested
 │   ├── system.py              commands, /etc/os-release, Secure Boot, hybrid mode, Mesa version
 │   ├── gpu.py, gpu_types.py   finds every card (lspci) and reads it
@@ -194,17 +196,17 @@ How the code meets the project's coding and interface standards is in
 ```sh
 python3 -m unittest              # tests (no graphics card or display needed)
 python3 tools/check_standard.py  # the coding-standard check (needs pycodestyle)
-python3 -m gpu_dashboard         # run from the source folder
+python3 -m leadwood         # run from the source folder
 ```
 
 ### Publishing a new version
 
-1. Change `__version__` in `gpu_dashboard/__init__.py`, add a [CHANGELOG](CHANGELOG.md) entry, and
-   add the version's short notes for people to `gpu_dashboard/resources/lang/whats-new.en-GB.json`
+1. Change `__version__` in `leadwood/__init__.py`, add a [CHANGELOG](CHANGELOG.md) entry, and
+   add the version's short notes for people to `leadwood/resources/lang/whats-new.en-GB.json`
    (a test refuses a release without them).
 2. Commit and push to `main`.
 
-The workflow checks the standard, runs the tests, builds `gpu-dashboard-<version>.tar.gz`
+The workflow checks the standard, runs the tests, builds `leadwood-<version>.tar.gz`
 and `SHA256SUMS`, and publishes the release. Installed copies offer the update next time
 they start.
 
@@ -222,13 +224,21 @@ GPL-3.0-or-later (see [LICENSE](LICENSE)). PyQt6 is GPL-licensed, so the app is 
 
 ## Languages
 
-GPU Dashboard is available in English and Afrikaans. Choose under
+Leadwood is available in English and Afrikaans. Choose under
 Settings and about → Language.
 
-To add a language, copy `gpu_dashboard/resources/lang/en-GB.json` to a
+To add a language, copy `leadwood/resources/lang/en-GB.json` to a
 file named after the language (for example `de-DE.json`), translate
 every value (keep the `{name}` parts exactly as they are), set
 `language.name`, `number.group` and `number.decimal`, and add a
 `whats-new.de-DE.json` with the release notes. The tests check that the
 new file has every key and placeholder.
 
+## Why "Leadwood"?
+
+The leadwood (*Combretum imberbe*, in Afrikaans *hardekool*) is one of the tallest and
+toughest trees of the southern African bushveld. From high up in one you can see everything
+around you, which is what this app tries to do for your computer.
+
+Already have GPU Dashboard? Update it as usual from **Settings and about**: it moves itself
+over to Leadwood, keeping your settings, language and panel widget.

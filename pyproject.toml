@@ -3,7 +3,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gpu-dashboard"
+name = "leadwood"
 version = "0.3.4"
 description = "See any NVIDIA, AMD or Intel graphics card's details, keep its driver up to date and show it on your panel, without the terminal"
 readme = "README.md"
@@ -17,10 +17,10 @@ classifiers = [
 ]
 
 [project.gui-scripts]
-gpu-dashboard = "gpu_dashboard.__main__:main"
+leadwood = "leadwood.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["gpu_dashboard*"]
+include = ["leadwood*"]
 
 [tool.setuptools.package-data]
-gpu_dashboard = ["resources/**/*"]
+leadwood = ["resources/**/*"]

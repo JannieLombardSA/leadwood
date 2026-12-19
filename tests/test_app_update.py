@@ -1,4 +1,4 @@
-"""Tests for GPU Dashboard updating itself."""
+"""Tests for Leadwood updating itself."""
 
 import hashlib
 import io
@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gpu_dashboard.models import app_update
+from leadwood.models import app_update
 
 BASE = "https://example.invalid/"
 
@@ -51,11 +51,11 @@ def make_release(version, damaged=False):
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
         data = f'__version__ = "{version}"\n'.encode()
         info = tarfile.TarInfo(
-            f"gpu-dashboard-{version}/gpu_dashboard/__init__.py")
+            f"leadwood-{version}/leadwood/__init__.py")
         info.size = len(data)
         tar.addfile(info, io.BytesIO(data))
     tarball = buffer.getvalue()
-    name = f"gpu-dashboard-{version}.tar.gz"
+    name = f"leadwood-{version}.tar.gz"
     digest = hashlib.sha256(b"x" if damaged else tarball).hexdigest()
     files = {BASE + "tar": tarball,
              BASE + "sums": f"{digest}  {name}\n".encode()}
@@ -74,7 +74,7 @@ def installed_copy(folder, version):
     Returns:
     The path of its __init__.py.
     """
-    package = Path(folder) / "gpu_dashboard"
+    package = Path(folder) / "leadwood"
     package.mkdir()
     (package / "__init__.py").write_text(f'__version__ = "{version}"\n')
     return package / "__init__.py"
@@ -91,7 +91,7 @@ class AppUpdateTests(unittest.TestCase):
     def test_release_needs_both_files(self):
         """A release without SHA256SUMS is ignored."""
         data = {"tag_name": "v0.4.0", "assets": [
-            {"name": "gpu-dashboard-0.4.0.tar.gz",
+            {"name": "leadwood-0.4.0.tar.gz",
              "browser_download_url": "t"},
             {"name": "SHA256SUMS", "browser_download_url": "s"}]}
         self.assertEqual(app_update.parse_release(data).version, "0.4.0")
@@ -105,7 +105,7 @@ class AppUpdateTests(unittest.TestCase):
             release, downloader = make_release("0.4.0")
             app_update.install_release(release, Path(folder), downloader)
             self.assertIn("0.4.0", init.read_text())
-            self.assertFalse((Path(folder) / "gpu_dashboard.old").exists())
+            self.assertFalse((Path(folder) / "leadwood.old").exists())
 
     def test_damaged_download_changes_nothing(self):
         """A checksum mismatch is refused and nothing changes."""
@@ -178,7 +178,7 @@ class RateLimitTests(unittest.TestCase):
         page = "https://github.com/owner/app/releases/tag/v1.2.3"
         release = app_update.fetch_latest(repo, LimitedDownloader(page))
         self.assertEqual(release.version, "1.2.3")
-        self.assertEqual(release.tarball_name, "gpu-dashboard-1.2.3.tar.gz")
+        self.assertEqual(release.tarball_name, "leadwood-1.2.3.tar.gz")
         self.assertEqual(
             release.checksums_url,
             "https://github.com/owner/app/releases/download/v1.2.3/"

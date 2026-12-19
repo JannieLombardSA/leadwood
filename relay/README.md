@@ -14,19 +14,19 @@ the browser instead (which needs a GitHub account).
 1. **Make a GitHub key that can only create issues.**
    GitHub → Settings → Developer settings → Personal access tokens →
    Fine-grained tokens → Generate new token.
-   - Repository access: *Only select repositories* → `gpu-dashboard`.
+   - Repository access: *Only select repositories* → `leadwood`.
    - Permissions → Repository permissions → **Issues: Read and write**.
      Leave everything else on *No access*.
    - Choose an expiry date and note it in your diary: the relay stops
      working when the key expires, until you paste in a new one.
    - Copy the key (it is shown once).
 2. **Create the script.** Go to <https://script.google.com> → New
-   project. Name it "GPU Dashboard feedback relay". Delete what is in
+   project. Name it "Leadwood feedback relay". Delete what is in
    `Code.gs` and paste in all of `feedback-relay.gs`. Save.
 3. **Store the key in the script, not in the code.** Project Settings
    (gear icon) → Script properties → Add script property:
    - `GITHUB_TOKEN` = the key from step 1
-   - `GITHUB_REPO` = `JannieLombardSA/gpu-dashboard`
+   - `GITHUB_REPO` = `JannieLombardSA/leadwood`
 4. **Publish it.** Deploy → New deployment → type *Web app*.
    - Execute as: **Me**
    - Who has access: **Anyone**
@@ -34,9 +34,9 @@ the browser instead (which needs a GitHub account).
      web addresses and use its cache), and copy the **Web app URL**
      (it ends in `/exec`).
 5. **Check it.** Open the URL in a browser: it should show
-   `{"ok":true,"service":"gpu-dashboard-feedback"}`.
+   `{"ok":true,"service":"leadwood-feedback"}`.
 6. **Put the URL in the app** (done for the official relay) in
-   `gpu_dashboard/resources/feedback/feedback.json` (`relay_url`) and
+   `leadwood/resources/feedback/feedback.json` (`relay_url`) and
    release a new version.
 
 ## Limits and safety

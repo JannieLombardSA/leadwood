@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gpu_dashboard.models import driver_backends as db
-from gpu_dashboard.models.system import (
+from leadwood.models import driver_backends as db
+from leadwood.models.system import (
     CommandResult, OsInfo, parse_os_release,
 )
 from tests.fixtures import (

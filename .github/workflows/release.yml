@@ -1,5 +1,5 @@
 # Publishing a new version:
-#   1. Change __version__ in gpu_dashboard/__init__.py (e.g. "0.3.0")
+#   1. Change __version__ in leadwood/__init__.py (e.g. "0.3.0")
 #   2. Commit and push to main
 # This workflow then checks the coding standard, runs the tests, builds the download and its checksum,
 # and publishes a GitHub release. Installed copies of the app see it and
@@ -9,7 +9,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: ["gpu_dashboard/__init__.py"]
+    paths: ["leadwood/__init__.py"]
   workflow_dispatch:
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
       - name: Read version
         id: version
         run: |
-          VERSION=$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+?)\"", open("gpu_dashboard/__init__.py").read()).group(1))')
+          VERSION=$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+?)\"", open("leadwood/__init__.py").read()).group(1))')
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Skip if this version is already released
@@ -52,4 +52,4 @@ jobs:
         run: |
           sh tools/make_release.sh
           gh release create "v${{ steps.version.outputs.value }}" dist/* \
-            --title "GPU Dashboard ${{ steps.version.outputs.value }}" --generate-notes
+            --title "Leadwood ${{ steps.version.outputs.value }}" --generate-notes

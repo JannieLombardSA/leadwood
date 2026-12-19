@@ -1,0 +1,161 @@
+#!/usr/bin/python3 -I
+"""Installs or removes Leadwood's processor power reader.
+
+Run by Leadwood through pkexec, so it runs as root after the
+person types their password. It only copies the files in this folder
+to fixed system locations, or removes them again:
+
+  /usr/local/libexec/jannielombardsa/power-reader   the reader itself
+  /usr/share/polkit-1/actions/...power-reader.policy  permission to run it
+  and, only for "never-ask", a rule letting this one person run it
+  without a password:
+  /etc/polkit-1/rules.d/49-jannielombardsa-power-reader.rules
+  /etc/polkit-1/localauthority/50-local.d/...power-reader.pkla
+
+Usage: power-setup install ask | install never-ask | remove
+"""
+
+import os
+import pwd
+import re
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+READER_DIR = Path("/usr/local/libexec/jannielombardsa")
+READER = READER_DIR / "power-reader"
+POLICY_NAME = "io.github.jannielombardsa.power-reader.policy"
+POLICY = Path("/usr/share/polkit-1/actions") / POLICY_NAME
+# Newer polkit (0.106 and later) reads JavaScript rules from rules.d;
+# older polkit (Ubuntu 22.04, Linux Mint 21) reads .pkla files.
+RULES_DIR = Path("/etc/polkit-1/rules.d")
+NEW_POLKIT_DIR = Path("/usr/share/polkit-1/rules.d")
+RULE = RULES_DIR / "49-jannielombardsa-power-reader.rules"
+PKLA_PARENT = Path("/etc/polkit-1/localauthority")
+PKLA = PKLA_PARENT / "50-local.d" / "jannielombardsa-power-reader.pkla"
+# A Linux user name: letters, digits, "_" and "-", starting with a
+# letter or "_" (the same pattern useradd accepts).
+USER_NAME = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+READ_ONLY = 0o644
+RUNNABLE = 0o755
+BAD_USAGE = 2
+
+
+def person():
+    """Find who asked for this, from what pkexec records.
+
+    pkexec puts the asking person's user number in PKEXEC_UID; that
+    is trusted (it can't be set by the caller), unlike an argument.
+
+    Returns:
+    Their user name.
+
+    Raises SystemExit when not run through pkexec or the name is odd.
+    """
+    uid = os.environ.get("PKEXEC_UID", "")
+    if not uid.isdigit():
+        sys.exit("Run this through Leadwood (pkexec).")
+    name = pwd.getpwuid(int(uid)).pw_name
+    if not USER_NAME.match(name):
+        sys.exit("Unexpected user name.")
+    return name
+
+
+def place(source, target, mode):
+    """Copy a file into place, owned by root, with the given mode.
+
+    It is written to a temporary name first and then renamed, so a
+    half-written file is never in use.
+
+    Arguments:
+    source -- the file to copy
+    target -- where it goes
+    mode -- its permissions, e.g. 0o755
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".new")
+    shutil.copyfile(source, temporary)
+    os.chown(temporary, 0, 0)
+    os.chmod(temporary, mode)
+    os.replace(temporary, target)
+
+
+def write_text(target, text):
+    """Write a small root-owned, world-readable text file.
+
+    Arguments:
+    target -- where it goes
+    text -- its contents
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text)
+    os.chown(target, 0, 0)
+    os.chmod(target, READ_ONLY)
+
+
+def allow_without_password(name):
+    """Let one person start the reader without a password.
+
+    Arguments:
+    name -- their user name
+    """
+    if RULES_DIR.is_dir() or NEW_POLKIT_DIR.is_dir():
+        template = (HERE / "power-reader.rules.template").read_text()
+        write_text(RULE, template.replace("@USER@", name))
+    if PKLA_PARENT.is_dir():
+        template = (HERE / "power-reader.pkla.template").read_text()
+        write_text(PKLA, template.replace("@USER@", name))
+
+
+def ask_for_password():
+    """Remove the "don't ask again" rule, so the password is asked."""
+    RULE.unlink(missing_ok=True)
+    PKLA.unlink(missing_ok=True)
+
+
+def install(mode):
+    """Install the reader and its permission.
+
+    Arguments:
+    mode -- "ask" or "never-ask"
+    """
+    name = person()
+    place(HERE / "power-reader", READER, RUNNABLE)
+    place(HERE / POLICY_NAME, POLICY, READ_ONLY)
+    if mode == "never-ask":
+        allow_without_password(name)
+    else:
+        ask_for_password()
+
+
+def remove():
+    """Remove the reader, its permission and any rule."""
+    person()
+    ask_for_password()
+    POLICY.unlink(missing_ok=True)
+    READER.unlink(missing_ok=True)
+    if READER_DIR.is_dir() and not any(READER_DIR.iterdir()):
+        READER_DIR.rmdir()
+
+
+def main():
+    """Do what the command line asks.
+
+    Returns:
+    0 when done, 2 for a command it doesn't know.
+    """
+    arguments = sys.argv[1:]
+    if arguments == ["remove"]:
+        remove()
+        return 0
+    if len(arguments) == 2 and arguments[0] == "install" \
+            and arguments[1] in ("ask", "never-ask"):
+        install(arguments[1])
+        return 0
+    print(__doc__.strip().splitlines()[-1], file=sys.stderr)
+    return BAD_USAGE
+
+
+if __name__ == "__main__":
+    sys.exit(main())

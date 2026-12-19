@@ -1,0 +1,13 @@
+// Written by Leadwood because @USER@ chose "Don't ask for my
+// password again" for the processor power reader. It lets only that
+// person, at this computer, start that one reader without a password.
+// Remove it from Leadwood (Settings and about), or delete this
+// file, to be asked again.
+polkit.addRule(function (action, subject) {
+    if (action.id === "io.github.jannielombardsa.power-reader" &&
+            subject.user === "@USER@" && subject.local &&
+            subject.active) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

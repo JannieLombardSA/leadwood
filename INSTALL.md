@@ -1,17 +1,17 @@
-# Installing GPU Dashboard
+# Installing Leadwood
 
 No terminal needed. These steps use KDE's file manager (Dolphin). On Linux Mint
 (Nemo) and other desktops the menu names differ slightly.
 
 ## 1. Download
 
-Go to the [latest release](https://github.com/JannieLombardSA/gpu-dashboard/releases/latest)
-and download **gpu-dashboard-<version>.tar.gz**.
+Go to the [latest release](https://github.com/JannieLombardSA/leadwood/releases/latest)
+and download **leadwood-<version>.tar.gz**.
 
 ## 2. Unpack
 
 Right-click the downloaded file → **Extract → Extract archive here** (Mint: **Extract Here**).
-You now have a folder called `gpu-dashboard-<version>`.
+You now have a folder called `leadwood-<version>`.
 
 ## 3. Run the installer
 
@@ -23,29 +23,29 @@ You now have a folder called `gpu-dashboard-<version>`.
    once to install them from your distribution's repositories.
 5. A window says it's installed and offers to open it.
 
-From now on, find it in your application menu: search for **GPU Dashboard**.
+From now on, find it in your application menu: search for **Leadwood**.
 
 ### Prefer the terminal?
 
 ```sh
-cd ~/Downloads/gpu-dashboard-*
+cd ~/Downloads/leadwood-*
 sh install.sh
 ```
 
 ## 4. Optional: put it on your panel
 
-Open **Settings and about** → **Panel widget** → tick **Show GPU Dashboard on the panel**,
+Open **Settings and about** → **Panel widget** → tick **Show Leadwood on the panel**,
 then tick the figures you want.
 
 - **KDE Plasma**: the widget is added to your panel for you. If Plasma doesn't allow
-  that, right-click the panel → **Add Widgets** → search for **GPU Dashboard**.
+  that, right-click the panel → **Add Widgets** → search for **Leadwood**.
 - **Linux Mint and other desktops**: an icon appears in the system tray. Tick
-  **Start GPU Dashboard in the tray when I log in** to have it there every time.
+  **Start Leadwood in the tray when I log in** to have it there every time.
 
 ## Only download from here
 
-The only official source of GPU Dashboard is
-**<https://github.com/JannieLombardSA/gpu-dashboard>**. Its releases page is also the only
+The only official source of Leadwood is
+**<https://github.com/JannieLombardSA/leadwood>**. Its releases page is also the only
 place the built-in updater downloads from.
 
 ## Where drivers come from
@@ -79,5 +79,5 @@ left exactly as they are.
 | No tray icon on GNOME | GNOME needs the *AppIndicator and KStatusNotifierItem* extension for tray icons. |
 | The app won't start after an update | Run `install.sh` again from a fresh download. It repairs the install. |
 
-Still stuck? [Open an issue](https://github.com/JannieLombardSA/gpu-dashboard/issues)
+Still stuck? [Open an issue](https://github.com/JannieLombardSA/leadwood/issues)
 and paste the text from **Details → Copy full report**.

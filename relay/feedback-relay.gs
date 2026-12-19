@@ -1,5 +1,5 @@
 /**
- * GPU Dashboard feedback relay (Google Apps Script web app).
+ * Leadwood feedback relay (Google Apps Script web app).
  *
  * Lets people send a problem report or a feature suggestion from the
  * app without a GitHub account. The app posts the text here; this
@@ -10,7 +10,7 @@
  * Script Properties (Project Settings -> Script properties):
  *   GITHUB_TOKEN  fine-grained token: this one repository only,
  *                 permission "Issues: Read and write", nothing else
- *   GITHUB_REPO   "owner/repository", e.g. "JannieLombardSA/gpu-dashboard"
+ *   GITHUB_REPO   "owner/repository", e.g. "JannieLombardSA/leadwood"
  *
  * Deploy -> New deployment -> Web app, Execute as: Me,
  * Who has access: Anyone. The app needs the URL ending in /exec.
@@ -40,7 +40,7 @@ var VERSION_PATTERN = /^\d+(\.\d+){1,3}$/;
  * @return {TextOutput} a short "it works" reply as JSON
  */
 function doGet() {
-  return reply_({ ok: true, service: 'gpu-dashboard-feedback' });
+  return reply_({ ok: true, service: 'leadwood-feedback' });
 }
 
 /**
@@ -132,7 +132,7 @@ function takeHourlySlot_() {
 function createIssue_(message) {
   var settings = PropertiesService.getScriptProperties();
   var repo = settings.getProperty('GITHUB_REPO');
-  var footer = '\n\n---\n_Sent from GPU Dashboard ' + message.version +
+  var footer = '\n\n---\n_Sent from Leadwood ' + message.version +
       ' without a GitHub account._\n';
   var response = UrlFetchApp.fetch(
       'https://api.github.com/repos/' + repo + '/issues', {

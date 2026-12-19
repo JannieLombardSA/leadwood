@@ -1,5 +1,5 @@
 #!/bin/sh
-# GPU Dashboard – installer.
+# Leadwood – installer.
 #
 # Double-click this file in your file manager and choose "Run" / "Execute",
 # or run it in a terminal:  sh install.sh
@@ -9,10 +9,12 @@
 set -e
 cd "$(dirname "$0")"
 
-APP_DIR="$HOME/.local/share/gpu-dashboard"
+APP_DIR="$HOME/.local/share/leadwood"
 DESKTOP_DIR="$HOME/.local/share/applications"
 ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
-TITLE="GPU Dashboard installer"
+# The menu entry's and icon's name (the same as DESKTOP_ID in the app).
+DESKTOP_ID="io.github.jannielombardsa.Leadwood"
+TITLE="Leadwood installer"
 
 # Show a message in a window if we can, and in the terminal as well.
 say() {
@@ -35,7 +37,7 @@ ask() {
     fi
 }
 
-[ -f gpu_dashboard/__main__.py ] || fail "Run this from inside the unzipped gpu-dashboard folder."
+[ -f leadwood/__main__.py ] || fail "Run this from inside the unzipped leadwood folder."
 command -v python3 >/dev/null 2>&1 || fail "Python 3 is missing. Install it with your system's software centre first."
 
 # ---- 1. System packages (only if something is missing) ----
@@ -71,32 +73,35 @@ fi
 
 # ---- 2. The app itself (in your home folder, no password needed) ----
 mkdir -p "$APP_DIR" "$DESKTOP_DIR" "$ICON_DIR"
-rm -rf "$APP_DIR/gpu_dashboard"
-cp -r gpu_dashboard "$APP_DIR/"
+rm -rf "$APP_DIR/leadwood"
+cp -r leadwood "$APP_DIR/"
 find "$APP_DIR" -name __pycache__ -prune -exec rm -rf {} +
-touch "$APP_DIR/.gpu-dashboard-install"      # lets the app update itself later
-cp gpu_dashboard/resources/gpu-dashboard.svg "$ICON_DIR/gpu-dashboard.svg"
+touch "$APP_DIR/.leadwood-install"      # lets the app update itself later
+cp leadwood/resources/leadwood.svg "$ICON_DIR/$DESKTOP_ID.svg"
+# The app was called GPU Dashboard until 0.5.0. Its old menu entry and
+# icon go; the app moves the old settings over when it first starts.
+rm -f "$DESKTOP_DIR/gpu-dashboard.desktop" "$ICON_DIR/gpu-dashboard.svg"
 
-cat > "$DESKTOP_DIR/gpu-dashboard.desktop" <<EOF
+cat > "$DESKTOP_DIR/$DESKTOP_ID.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=GPU Dashboard
-GenericName=Graphics card monitor
-Comment=See your graphics card's temperature, load and details, and keep its driver up to date
-Exec=env PYTHONPATH=$APP_DIR python3 -m gpu_dashboard
-Icon=gpu-dashboard
+Name=Leadwood
+GenericName=Graphics card and system monitor
+Comment=See your graphics card's and processor's temperature, load and details, and keep the graphics driver up to date
+Exec=env PYTHONPATH=$APP_DIR python3 -m leadwood
+Icon=$DESKTOP_ID
 Terminal=false
 Categories=System;Monitor;HardwareSettings;
-Keywords=nvidia;amd;intel;radeon;gpu;graphics;driver;mesa;temperature;
-StartupWMClass=gpu-dashboard
+Keywords=nvidia;amd;intel;radeon;gpu;graphics;driver;mesa;temperature;cpu;processor;ram;memory;system;monitor;gpu dashboard;
+StartupWMClass=$DESKTOP_ID
 EOF
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 
 echo "Installed to $APP_DIR"
-if ask "GPU Dashboard is installed. You'll find it in your application menu.
+if ask "Leadwood is installed. You'll find it in your application menu.
 
 Open it now?"; then
-    env PYTHONPATH="$APP_DIR" python3 -m gpu_dashboard >/dev/null 2>&1 &
+    env PYTHONPATH="$APP_DIR" python3 -m leadwood >/dev/null 2>&1 &
 elif ! command -v kdialog >/dev/null 2>&1 && ! command -v zenity >/dev/null 2>&1; then
-    echo "Done. Search your application menu for: GPU Dashboard"
+    echo "Done. Search your application menu for: Leadwood"
 fi

@@ -6,18 +6,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gpu_dashboard.models import cpu_power
-from gpu_dashboard.models.cpu import (
+from leadwood.models import cpu_power
+from leadwood.models.cpu import (
     CpuIdentity, CpuReading, CpuTimes, MemoryReading, busy_percent,
     loads_between, read_cpu_times, read_identity, read_memory,
     read_temperature,
 )
-from gpu_dashboard.models.panel import PanelConfig
-from gpu_dashboard.models.processes import (
+from leadwood.models.panel import PanelConfig
+from leadwood.models.processes import (
     ProcessUse, busiest, parse_stat,
 )
-from gpu_dashboard.viewmodels.panel_text import PanelSources, panel_reading
-from gpu_dashboard.viewmodels.system_tiles import (
+from leadwood.viewmodels.panel_text import PanelSources, panel_reading
+from leadwood.viewmodels.system_tiles import (
     PowerView, SystemSnapshot, SystemTileBuilder,
 )
 from tests.test_viewmodels import WORDS

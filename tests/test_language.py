@@ -6,10 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gpu_dashboard.models.language import (
+from leadwood.models.language import (
     SYSTEM, available_languages, load_choice, save_choice, system_language,
 )
-from gpu_dashboard.services.words import LANG_DIR, Words
+from leadwood.services.words import LANG_DIR, Words
 
 # A placeholder in the words, e.g. "{value}".
 PLACEHOLDER = re.compile(r"\{(\w+)\}")

@@ -7,14 +7,14 @@ import unittest
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from gpu_dashboard import __version__
-from gpu_dashboard.models.problem_report import (
+from leadwood import __version__
+from leadwood.models.problem_report import (
     MAX_URL_LENGTH, Headings, ProblemReport, SystemFacts, issue_link,
     recent_log, report_title, scrub,
 )
-from gpu_dashboard.services.words import LANG_DIR, Words
+from leadwood.services.words import LANG_DIR, Words
 
-RESOURCES = Path(__file__).resolve().parent.parent / "gpu_dashboard" \
+RESOURCES = Path(__file__).resolve().parent.parent / "leadwood" \
     / "resources"
 HEADINGS = Headings("Where", "What", "How often", "Computer", "Error",
                     "Log")

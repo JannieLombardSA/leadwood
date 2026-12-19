@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gpu_dashboard.models.feedback import (
+from leadwood.models.feedback import (
     PROBLEM, FeedbackError, FeedbackSender, load_relay_url,
 )
 

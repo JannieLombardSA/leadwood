@@ -1,6 +1,6 @@
 """Sample command output and a pretend system, shared by the tests."""
 
-from gpu_dashboard.models.system import CommandResult
+from leadwood.models.system import CommandResult
 
 LSPCI = "\n".join((
     '0000:00:02.0 "VGA compatible controller [0300]" "Intel Corporation '

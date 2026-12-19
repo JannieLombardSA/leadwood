@@ -1,0 +1,14 @@
+{
+  "KPlugin": {
+    "Id": "io.github.jannielombardsa.gpudashboard",
+    "Name": "Leadwood",
+    "Description": "Graphics card figures on the panel",
+    "Icon": "io.github.jannielombardsa.Leadwood",
+    "Authors": [{"Name": "Jan Louis Lombard"}],
+    "License": "GPL-3.0-or-later",
+    "Version": "0.0.0",
+    "Website": "https://github.com/JannieLombardSA/leadwood"
+  },
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

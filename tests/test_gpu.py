@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gpu_dashboard.models import gpu
-from gpu_dashboard.models.vendors import nvidia
+from leadwood.models import gpu
+from leadwood.models.vendors import nvidia
 from tests.fixtures import (
     HELP_QUERY, LSPCI, SMI_SUMMARY, TEMPERATURE, FakeRunner, ok,
 )

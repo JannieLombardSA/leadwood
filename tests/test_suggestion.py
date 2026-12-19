@@ -3,7 +3,7 @@
 import unittest
 from urllib.parse import parse_qs, urlparse
 
-from gpu_dashboard.models.suggestion import (
+from leadwood.models.suggestion import (
     Suggestion, SuggestionHeadings, suggestion_body, suggestion_link,
     suggestion_title,
 )

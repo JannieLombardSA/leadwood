@@ -1,0 +1,132 @@
+#!/usr/bin/python3 -I
+"""Processor power reader for Leadwood. Runs as root.
+
+Linux keeps the processor's energy counter (RAPL, "Running Average
+Power Limit") readable only by root since 2020, because reading it
+very quickly can leak secrets (the "Platypus" attack). This reader is
+the only part of Leadwood that runs as root, and it does one
+thing: every few seconds it prints the processor's average power over
+those seconds, in watts, one number per line. Averages over whole
+seconds are far too coarse for that attack.
+
+It is installed root-owned at
+/usr/local/libexec/jannielombardsa/power-reader, so no other program
+can change it, and is started through pkexec, which asks for a
+password unless the person chose "don't ask again" in Leadwood.
+
+Usage: power-reader [seconds]    (whole seconds, 1 to 10; default 2)
+It stops by itself when Leadwood closes (its output pipe breaks).
+"""
+
+import re
+import sys
+import time
+from pathlib import Path
+
+# Changed whenever this file changes, so Leadwood can tell an
+# old installed copy from the one it ships, and offer to update it.
+VERSION = "1"
+POWERCAP = Path("/sys/class/powercap")
+# Only the top-level counters, one per processor package (socket):
+# "intel-rapl:0" and so on. Their sub-counters ("intel-rapl:0:0") are
+# parts of the package and would be counted twice. AMD processors use
+# the same names.
+PACKAGE_ZONE = re.compile(r"^intel-rapl:\d+$")
+MICRO = 1_000_000           # the counter counts microjoules
+DEFAULT_SECONDS = 2
+SHORTEST_SECONDS = 1
+LONGEST_SECONDS = 10
+NO_COUNTER = 3              # exit code: the processor has no counter
+
+
+def package_zones():
+    """Find the processor package energy counters.
+
+    Returns:
+    Their folders, e.g. [/sys/class/powercap/intel-rapl:0].
+    """
+    if not POWERCAP.is_dir():
+        return []
+    return sorted(zone for zone in POWERCAP.iterdir()
+                  if PACKAGE_ZONE.match(zone.name)
+                  and (zone / "energy_uj").exists())
+
+
+def read_counter(zone):
+    """Read one energy counter.
+
+    Arguments:
+    zone -- the counter's folder
+
+    Returns:
+    (energy so far in microjoules, the value it wraps around at).
+    """
+    energy = int((zone / "energy_uj").read_text())
+    wrap = int((zone / "max_energy_range_uj").read_text())
+    return energy, wrap
+
+
+def watts(before, after, seconds):
+    """Work out the average power between two readings.
+
+    Arguments:
+    before -- [(energy, wrap)] per package, earlier
+    after -- [(energy, wrap)] per package, later
+    seconds -- the time between them
+
+    Returns:
+    Average watts for all packages together. A counter that passed
+    its maximum in between started again from zero, which is allowed
+    for.
+    """
+    joules = 0.0
+    for (start, _), (end, wrap) in zip(before, after):
+        used = end - start if end >= start else end + wrap - start
+        joules += used / MICRO
+    return joules / seconds
+
+
+def interval(arguments):
+    """Read the seconds between readings from the command line.
+
+    Anything that isn't a whole number from 1 to 10 gives the default,
+    so no argument can make the reader read faster than once a second.
+
+    Arguments:
+    arguments -- sys.argv without the program name
+
+    Returns:
+    Whole seconds.
+    """
+    if arguments and arguments[0].isdigit():
+        value = int(arguments[0])
+        if SHORTEST_SECONDS <= value <= LONGEST_SECONDS:
+            return value
+    return DEFAULT_SECONDS
+
+
+def main():
+    """Print the average power every few seconds until stopped.
+
+    Returns:
+    The exit code: 0 when stopped by Leadwood closing, 3 when the
+    processor has no energy counter.
+    """
+    zones = package_zones()
+    if not zones:
+        print("none", flush=True)
+        return NO_COUNTER
+    seconds = interval(sys.argv[1:])
+    before = [read_counter(zone) for zone in zones]
+    try:
+        while True:
+            time.sleep(seconds)
+            after = [read_counter(zone) for zone in zones]
+            print(f"{watts(before, after, seconds):.1f}", flush=True)
+            before = after
+    except (BrokenPipeError, KeyboardInterrupt):
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

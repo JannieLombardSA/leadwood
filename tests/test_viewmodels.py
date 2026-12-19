@@ -2,10 +2,10 @@
 
 import unittest
 
-from gpu_dashboard.models.gpu_types import GpuInfo, Thresholds
-from gpu_dashboard.services.words import Words
-from gpu_dashboard.viewmodels.details import build_details, display_name
-from gpu_dashboard.viewmodels.tiles import TileBuilder, temperature_status
+from leadwood.models.gpu_types import GpuInfo, Thresholds
+from leadwood.services.words import Words
+from leadwood.viewmodels.details import build_details, display_name
+from leadwood.viewmodels.tiles import TileBuilder, temperature_status
 
 WORDS = Words("en-GB")
 EMPTY_HISTORY = {f: () for f in ("temp", "util", "memory", "power",

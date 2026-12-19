@@ -29,7 +29,7 @@ from pathlib import Path
 
 # The project folder (this file is in tools/).
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGE = ROOT / "gpu_dashboard"
+PACKAGE = ROOT / "leadwood"
 WORDS_FILE = PACKAGE / "resources" / "lang" / "en-GB.json"
 AREAS_FILE = PACKAGE / "resources" / "report" / "areas.json"
 # The coding guides' limits.

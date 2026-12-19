@@ -1,1 +1,1 @@
-"""Tests for GPU Dashboard. Run with: python3 -m unittest"""
+"""Tests for Leadwood. Run with: python3 -m unittest"""

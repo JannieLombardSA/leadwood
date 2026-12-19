@@ -4,14 +4,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gpu_dashboard.models.desktop_entry import MenuWords, refresh_entry
-from gpu_dashboard.models.panel import (
+from leadwood.models.desktop_entry import (
+    MenuWords, refresh_entry, refresh_icon)
+from leadwood.models.panel import (
     DEFAULT_FIGURES, PanelConfig, load_config, save_config,
 )
-from gpu_dashboard.models.plasma_widget import (
+from leadwood.models.plasma_widget import (
     TEMPLATE, WIDGET_ID, PlasmaWidget, WidgetCommands, fill_template,
 )
-from gpu_dashboard.viewmodels.panel_text import PanelSources, panel_reading
+from leadwood.viewmodels.panel_text import PanelSources, panel_reading
 from tests.fixtures import FakeRunner, ok
 from tests.test_viewmodels import WORDS, card
 
@@ -96,13 +97,23 @@ class MenuEntryTest(unittest.TestCase):
 
     def test_old_name_is_replaced_once(self):
         """An old entry is rewritten; an up-to-date one is left alone."""
-        words = MenuWords("GPU Dashboard", "Graphics card monitor", "See")
+        words = MenuWords("Leadwood", "Graphics card monitor", "See")
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "gpu-dashboard.desktop"
-            path.write_text("[Desktop Entry]\nName=GPU Dashboard for NVIDIA\n")
+            path = Path(folder) / "leadwood.desktop"
+            path.write_text("[Desktop Entry]\nName=GPU Dashboard\n")
             self.assertTrue(refresh_entry(words, "/app", path))
-            self.assertIn("Name=GPU Dashboard\n", path.read_text())
+            self.assertIn("Name=Leadwood\n", path.read_text())
             self.assertFalse(refresh_entry(words, "/app", path))
+
+    def test_icon_is_installed_once(self):
+        """A missing icon is installed; an up-to-date one is left alone."""
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "leadwood.svg"
+            source.write_text("<svg/>")
+            target = Path(folder) / "icons" / "app.svg"
+            self.assertTrue(refresh_icon(source, target))
+            self.assertEqual(target.read_text(), "<svg/>")
+            self.assertFalse(refresh_icon(source, target))
 
 
 if __name__ == "__main__":

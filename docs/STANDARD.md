@@ -1,4 +1,4 @@
-# How GPU Dashboard meets its coding and interface standards
+# How Leadwood meets its coding and interface standards
 
 The project follows a written coding standard and published GUI guidelines. Most rules
 are checked by a program on every release, so they can't quietly slip.
@@ -67,7 +67,7 @@ def read_number(path, scale=1.0):
 - **Responsive layout.** No fixed column counts: pages use `views/responsive.py` (ResponsiveGrid for tiles and cards, ResponsiveRow for a sentence and its button or a row of buttons), so every page fits from the narrowest window (`min_width` in tokens.json) to a wide monitor without sideways scrolling. Column widths are style tokens.
 - **One place for each thing.** One words file per language (a translation is a copy of the English one, and the tests check it has every key and placeholder), one style
   file with tokens, one theme service, one log set-up. A change is made once.
-- **Logging.** Daily log files in `~/.local/state/gpu-dashboard/logs`, kept 14 days.
+- **Logging.** Daily log files in `~/.local/state/leadwood/logs`, kept 14 days.
 - **Errors never crash the app.** Slow work runs in the background; a failure becomes a
   sentence on screen and a line in the log.
 - **Security.** App updates come only from this repository's releases and are checked
