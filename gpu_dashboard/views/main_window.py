@@ -128,6 +128,12 @@ class MainWindow(QMainWindow):
         layout.addWidget(label(w.t("app.name"), "sectionTitle"))
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
+        # A page name too long for the sidebar (they are longer in some
+        # languages) wraps onto a second line instead of adding a
+        # sideways scroll bar.
+        self.nav.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setWordWrap(True)
         icon = ui.theme.size("nav_icon")
         self.nav.setIconSize(QSize(icon, icon))
         for key, icons, keys in NAV:

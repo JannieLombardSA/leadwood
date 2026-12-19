@@ -166,7 +166,13 @@ class OverviewPage(QWidget):
         """
         super().__init__()
         w = ui.words
-        layout = page_layout(ui, self)
+        # The page scrolls when the window is too short for it, so the
+        # tiles keep their full height (see StatTile).
+        content = QWidget()
+        layout = page_layout(ui, content)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scrolling(content))
         grid = QGridLayout()
         grid.setSpacing(ui.theme.size("gap"))
         self.tiles = []
@@ -175,6 +181,9 @@ class OverviewPage(QWidget):
             grid.addWidget(tile, index // TILE_COLUMNS,
                            index % TILE_COLUMNS)
             self.tiles.append(tile)
+        # Equal columns, whatever each tile's words happen to be.
+        for column in range(TILE_COLUMNS):
+            grid.setColumnStretch(column, 1)
         layout.addLayout(grid)
         self.performance = Card(ui)
         mark_area(self.performance, "area.performance")

@@ -11,6 +11,8 @@ from .widgets import Card, label, paragraph
 # figures belong to it).
 FIGURE_GROUPS = (("panel_settings.group_gpu", False),
                  ("panel_settings.group_system", True))
+# Tick boxes per row within a group.
+BOXES_PER_ROW = 3
 
 
 class PanelCard(Card):
@@ -52,27 +54,28 @@ class PanelCard(Card):
         layout = self.body
         self._options.append(label(w.t("panel_settings.figures")))
         layout.addWidget(self._options[-1])
-        # One row per group, so nine boxes don't run off a laptop
-        # screen: graphics card figures, then processor and memory.
+        # Each group gets its own heading and rows of three boxes, so
+        # nine boxes fit the narrowest window in every language.
         grid = QGridLayout()
         grid.setHorizontalSpacing(ui.theme.size("gap"))
         choices = self._panel.figure_choices()
-        for row, (group_key, system) in enumerate(FIGURE_GROUPS):
+        row = 0
+        for group_key, system in FIGURE_GROUPS:
             group = label(w.t(group_key), "secondary")
-            grid.addWidget(group, row, 0)
+            grid.addWidget(group, row, 0, 1, BOXES_PER_ROW)
             self._options.append(group)
-            column = 1
-            for key, title, chosen in choices:
-                if (key in SYSTEM_FIGURES) != system:
-                    continue
+            row += 1
+            keys = [c for c in choices if (c[0] in SYSTEM_FIGURES) == system]
+            for index, (key, title, chosen) in enumerate(keys):
                 box = QCheckBox(title)
                 box.setChecked(chosen)
                 box.toggled.connect(
                     lambda on, k=key: self._panel.set_figure(k, on))
-                grid.addWidget(box, row, column)
+                grid.addWidget(box, row + index // BOXES_PER_ROW,
+                               index % BOXES_PER_ROW)
                 self._options.append(box)
-                column += 1
-        grid.setColumnStretch(grid.columnCount(), 1)
+            row += (len(keys) + BOXES_PER_ROW - 1) // BOXES_PER_ROW
+        grid.setColumnStretch(BOXES_PER_ROW, 1)
         layout.addLayout(grid)
         card_row = QHBoxLayout()
         card_label = label(w.t("panel_settings.card"))

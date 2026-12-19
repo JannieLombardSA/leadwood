@@ -43,7 +43,7 @@ class CoreBars(QWidget):
         self._ui = ui
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setHorizontalSpacing(ui.theme.size("gap"))
+        self._grid.setHorizontalSpacing(ui.theme.size("small_gap"))
         self._grid.setVerticalSpacing(ui.theme.size("small_gap"))
         self._bars = []         # (name label, bar, value label) per core
 
@@ -73,6 +73,9 @@ class CoreBars(QWidget):
         bar.setObjectName("thin")
         bar.setRange(0, PERCENT_STEPS)
         bar.setTextVisible(False)
+        # Bars may shrink well below their natural width, so eight to
+        # a row fit a laptop window without a sideways scroll bar.
+        bar.setMinimumWidth(self._ui.theme.size("core_bar_min_width"))
         value = label("", "secondary")
         for widget in (name, bar, value):
             cell.addWidget(widget)
@@ -150,6 +153,9 @@ class SystemPage(QWidget):
             tile = StatTile(ui)
             grid.addWidget(tile, index // TILE_COLUMNS, index % TILE_COLUMNS)
             self.tiles.append(tile)
+        # Equal columns, whatever each tile's words happen to be.
+        for column in range(TILE_COLUMNS):
+            grid.setColumnStretch(column, 1)
         layout.addLayout(grid)
         layout.addWidget(self._power_card(ui))
         cores = Card(ui)

@@ -1,5 +1,9 @@
 {
   "_about": "Kort vrystellingsnotas wat een keer na 'n bywerking in die program gewys word, nuutste weergawe eerste. Dieselfde weergawes as whats-new.en-GB.json.",
+  "0.4.1": [
+    "Die saamgedrukte teëls op Oorsig is reggestel: die bladsy blaai nou op 'n kort venster in plaas daarvan om hulle saam te druk.",
+    "'n Onnodige blaaibalk in die bladsykieslys is reggestel."
+  ],
   "0.4.0": [
     "Nuwe Verwerker en geheue-bladsy: verwerkertemperatuur, -las, -klokspoed en -kragverbruik, werkgeheue en ruilspasie, elke kern se las, en die besigste programme. Oorsig wys 'n opsomming, en die paneelwidget kan ook die verwerker en werkgeheue wys.",
     "Die verwerker se kragverbruik het jou wagwoord nodig; die program verduidelik eers hoekom, en jy kan kies om nooit weer gevra te word nie."

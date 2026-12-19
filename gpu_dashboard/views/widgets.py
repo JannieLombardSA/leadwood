@@ -462,11 +462,18 @@ class StatTile(Card):
         """
         super().__init__(ui)
         self._w = ui.words
+        # Never squeeze a tile below its natural height: on a short
+        # window the page scrolls instead, so the figure, caption and
+        # graph can't overlap.
+        self.setSizePolicy(QSizePolicy.Policy.Preferred,
+                           QSizePolicy.Policy.Minimum)
         top = QHBoxLayout()
         self.title = label("", "tileTitle")
+        # Long titles (some languages) wrap beside the status pill
+        # instead of widening the tile.
+        self.title.setWordWrap(True)
         self.pill = StatusPill(ui)
-        top.addWidget(self.title)
-        top.addStretch()
+        top.addWidget(self.title, 1)
         top.addWidget(self.pill)
         self.body.addLayout(top)
         figures = QHBoxLayout()
@@ -487,6 +494,9 @@ class StatTile(Card):
         self.graph = Sparkline(ui)
         self.body.addWidget(self.graph)
         self.window = label("", "secondary")
+        # Wraps rather than setting the tile's width: three tiles to a
+        # row must fit the narrowest window the app allows.
+        self.window.setWordWrap(True)
         self.body.addWidget(self.window)
 
     def show_tile(self, tile):

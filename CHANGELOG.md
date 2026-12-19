@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1
+
+- Fixed: on a window shorter than the Overview, its tiles were squeezed until the figures ran
+  over the titles and graphs. The Overview now scrolls instead, and tiles never shrink
+  below their natural height.
+- Fixed: a sideways scroll bar in the page menu when a page name (in Afrikaans) was too wide;
+  long names now wrap.
+- Every page now fits the narrowest window without sideways scrolling, in English and
+  Afrikaans (tile titles and the graph line wrap; panel figure boxes sit in rows of three).
+
 ## 0.4.0
 
 - **CPU & RAM**: a new page with processor temperature, load, clock speed and power draw,
