@@ -48,6 +48,7 @@ class DashboardState:
     processes: tuple        # the ProcessRows
     processes_note: str     # the line above the programs table
     timing: GraphTiming     # for the graphs' time labels
+    built_in_off: str       # why built-in graphics are missing, or ''
 
 
 def performance_note(words, gpu):
@@ -71,6 +72,22 @@ def performance_note(words, gpu):
     if gpu.clock_reasons:
         return words.t("performance.idle")
     return words.t("performance.full_speed")
+
+
+def built_in_note(words, missing):
+    """Explain that the processor's built-in graphics are switched off.
+
+    Arguments:
+    words -- the Words service
+    missing -- the MissingBuiltIn, or None
+
+    Returns:
+    The explanation, or '' when nothing is missing.
+    """
+    if missing is None:
+        return ""
+    return words.t("built_in_off.text", processor=missing.processor,
+                   make=words.t(f"vendor.{missing.make}"))
 
 
 def live_reason(gpu, live):
@@ -231,6 +248,8 @@ class DashboardViewModel(QObject):
         if state is None:
             return self._w.t("report.no_cards")
         lines = [state.header.title, state.header.subtitle, ""]
+        if state.built_in_off:
+            lines += [state.built_in_off, ""]
         for group in state.details:
             lines.append(self._w.t("report.group", title=group.title))
             lines += [self._w.t("report.row", label=label, value=value)
@@ -269,6 +288,10 @@ class DashboardViewModel(QObject):
             LOG.info("Found %d graphics card(s): %s", len(result),
                      "; ".join(f"{g.name} ({g.vendor}, {g.kernel_driver})"
                                for g in result) or "none")
+            missing = self._c.gpu_service.missing_built_in
+            if missing is not None:
+                LOG.info("Built-in %s graphics of %s are switched off",
+                         missing.make, missing.processor)
         self._gpus = result
         # If a card disappeared, don't point past the end of the list.
         self._selected = min(self._selected, max(0, len(result) - 1))
@@ -310,19 +333,24 @@ class DashboardViewModel(QObject):
         if not self._gpus:
             return None
         gpu = self._gpus[self._selected]
+        # prime-select can report a mode even when only one graphics
+        # chip is switched on; the badge only means something with two.
+        hybrid = self._hybrid if len(self._gpus) > 1 else ""
         builder = TileBuilder(self._w, gpu, self._history[gpu.slot])
         builder.timing = self.timing()
         return DashboardState(
             choices=tuple(display_name(self._w, g) for g in self._gpus),
             selected=self._selected,
             header=build_header(self._w, gpu, (self._c.os_info.name,
-                                               self._hybrid)),
+                                               hybrid)),
             tiles=builder.all(live_reason(gpu, self.live)),
             performance=performance_note(self._w, gpu),
-            details=build_details(self._w, gpu, self._hybrid),
+            details=build_details(self._w, gpu, hybrid),
             processes=self._process_rows(gpu),
             processes_note=self._processes_note(gpu),
-            timing=builder.timing)
+            timing=builder.timing,
+            built_in_off=built_in_note(
+                self._w, self._c.gpu_service.missing_built_in))
 
     def _process_rows(self, gpu):
         """List the programs using a card.

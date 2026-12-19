@@ -1,5 +1,9 @@
 {
   "_about": "Kort vrystellingsnotas wat een keer na 'n bywerking in die program gewys word, nuutste weergawe eerste. Dieselfde weergawes as whats-new.en-GB.json.",
+  "0.4.4": [
+    "Die Oorsig sê nou wanneer jou verwerker se ingeboude grafika afgeskakel is, en watter instelling dit terugbring.",
+    "Die hibried-grafika-etiket wys net as twee grafiese skyfies gevind word."
+  ],
   "0.4.3": [
     "Ingeboude Intel-grafika wys nou temperatuur (van die verwerker se sensor, want hulle deel sy skyfie) en hoe besig hulle is.",
     "Die bywerkingskontrole werk nou selfs as GitHub versoeke van jou verbinding beperk."

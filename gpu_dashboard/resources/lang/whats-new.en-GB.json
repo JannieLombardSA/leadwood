@@ -1,5 +1,9 @@
 {
   "_about": "Short release notes shown inside the app once after an update, newest version first. One entry per version: a list of short lines in plain words for people, not developers. Add the new version's entry before every release; a translation is a copy of this file with the same versions.",
+  "0.4.4": [
+    "The Overview now tells you when your processor's built-in graphics are switched off, and which setting brings them back.",
+    "The hybrid-graphics badge only shows when two graphics chips are found."
+  ],
   "0.4.3": [
     "Built-in Intel graphics now show temperature (from the processor's sensor, as they share its chip) and how busy they are.",
     "The update check now works even when GitHub limits requests from your connection."

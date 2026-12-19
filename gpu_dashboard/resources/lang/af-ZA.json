@@ -91,6 +91,8 @@
   "graph.seconds_ago": "{seconds} s gelede",
   "graph.minutes_ago": "{minutes} min {seconds} s gelede",
   "performance.title": "Werkverrigting",
+  "built_in_off.title": "Ingeboude grafika is afgeskakel",
+  "built_in_off.text": "Jou verwerker ({processor}) het ingeboude {make}-grafika, maar Linux kan dit nie sien nie, daarom wys die app net die aparte grafiese kaart. Dit beteken byna altyd dat dit in die rekenaar se firmware-instellings (BIOS of UEFI) afgeskakel is, dikwels ‘Discrete Graphics’-modus genoem. Om dit te gebruik, herbegin in daardie instellings en kies ‘Switchable’, ‘Hybrid’ of ‘Dynamic’ grafika op ’n skootrekenaar, of skakel ‘Integrated Graphics’ aan op ’n tafelrekenaar. As albei aan is, kan die grafiese kaart rus wanneer dit nie nodig is nie, wat battery en hitte spaar, maar speletjies moet dan dalk aangesê word om die grafiese kaart te gebruik.",
   "performance.limited": "Werk onder volle spoed: {reasons}.",
   "performance.idle": "Ledig en stadiger om krag te spaar. Dit is normaal.",
   "performance.full_speed": "Niks hou die GPU terug nie.",

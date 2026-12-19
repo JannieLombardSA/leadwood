@@ -173,6 +173,7 @@ class OverviewPage(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrolling(content))
+        layout.addWidget(self._built_in_card(ui))
         # As many tiles to a row as the window's width allows.
         grid = ResponsiveGrid(ui, "tile_min_width", TILE_COLUMNS)
         self.tiles = []
@@ -191,6 +192,26 @@ class OverviewPage(QWidget):
         layout.addWidget(self._summary_card(ui))
         layout.addWidget(self._overclocking_card(ui))
         layout.addStretch()
+
+    def _built_in_card(self, ui):
+        """Make the card that explains switched-off built-in graphics.
+
+        Hidden unless the processor's built-in graphics are missing.
+
+        Arguments:
+        ui -- the UiContext
+
+        Returns:
+        The Card.
+        """
+        w = ui.words
+        self.built_in = Card(ui)
+        self.built_in.body.addWidget(
+            label(w.t("built_in_off.title"), "sectionTitle"))
+        self.built_in_text = paragraph(ui)
+        self.built_in.body.addWidget(self.built_in_text)
+        self.built_in.hide()
+        return self.built_in
 
     def _summary_card(self, ui):
         """Make the processor and memory summary line.
@@ -253,6 +274,8 @@ class OverviewPage(QWidget):
             widget.show_tile(tile)
         self.performance_text.setText(state.performance)
         self.performance.setVisible(bool(state.performance))
+        self.built_in_text.setText(state.built_in_off)
+        self.built_in.setVisible(bool(state.built_in_off))
 
     def show_system(self, state):
         """Show the processor and memory summary of a SystemState.

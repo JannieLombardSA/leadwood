@@ -208,3 +208,87 @@ class IntelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def cpuinfo(model, flags="fpu sse2"):
+    """Make a small /proc/cpuinfo text.
+
+    Arguments:
+    model -- the processor's name
+    flags -- its feature flags
+
+    Returns:
+    The text.
+    """
+    return f"processor\t: 0\nmodel name\t: {model}\nflags\t\t: {flags}\n"
+
+
+class BuiltInTests(unittest.TestCase):
+    """Spotting built-in graphics that are switched off."""
+
+    def test_names_with_built_in_graphics(self):
+        """Laptop, desktop and newer Intel names, and AMD Radeon names."""
+        for model, make in (
+                ("Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz", "intel"),
+                ("Intel(R) Core(TM) i3-3110M CPU @ 2.40GHz", "intel"),
+                ("13th Gen Intel(R) Core(TM) i7-13700K", "intel"),
+                ("Intel(R) Core(TM) Ultra 7 155H", "intel"),
+                ("Intel(R) Core(TM) i9-14900HX", "intel"),
+                ("AMD Ryzen 7 5800H with Radeon Graphics", "amd")):
+            self.assertEqual(gpu.built_in_make(model), make, model)
+
+    def test_names_without_built_in_graphics(self):
+        """F and X models, unknown names and plain Ryzen give nothing."""
+        for model in ("12th Gen Intel(R) Core(TM) i5-12400F",
+                      "Intel(R) Core(TM) i7-9700KF CPU @ 3.60GHz",
+                      "Intel(R) Core(TM) i9-7980XE CPU @ 2.60GHz",
+                      "Intel(R) Xeon(R) Gold 6248",
+                      "AMD Ryzen 9 5950X 16-Core Processor", ""):
+            self.assertEqual(gpu.built_in_make(model), "", model)
+
+    def test_switched_off_when_chip_is_missing(self):
+        """Only the NVIDIA card is seen: the Intel graphics are off."""
+        text = cpuinfo("Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz")
+        missing = gpu.missing_built_in({"nvidia"}, text)
+        self.assertEqual(missing.make, "intel")
+        self.assertEqual(missing.processor, "Intel Core i5-9300H")
+        self.assertIsNone(gpu.missing_built_in({"nvidia", "intel"}, text))
+
+    def test_plain_processor_names(self):
+        """Trademark marks, clock speeds and extra words are dropped."""
+        for model, plain in (
+                ("13th Gen Intel(R) Core(TM) i7-13700K",
+                 "Intel Core i7-13700K"),
+                ("AMD Ryzen 7 5800H with Radeon Graphics",
+                 "AMD Ryzen 7 5800H"),
+                ("Intel(R) Core(TM) Ultra 7 155H", "Intel Core Ultra 7 155H")):
+            self.assertEqual(gpu.plain_processor_name(model), plain)
+
+    def test_virtual_machine_is_left_out(self):
+        """A virtual machine never shows the processor's graphics."""
+        text = cpuinfo("Intel(R) Core(TM) i5-9300H CPU",
+                       "fpu sse2 hypervisor")
+        self.assertIsNone(gpu.missing_built_in(set(), text))
+
+    def test_service_works_it_out_with_each_reading(self):
+        """The service compares the cards it found with the processor."""
+        with tempfile.TemporaryDirectory() as root:
+            write(root, "cpuinfo",
+                  cpuinfo("Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz"))
+            service = gpu.GpuService(lambda command: FakeResult(""), root)
+            service.cpuinfo_path = Path(root) / "cpuinfo"
+            service.read(live=False)
+        self.assertEqual(service.missing_built_in.make, "intel")
+
+
+class FakeResult:
+    """A command's result with nothing found."""
+
+    def __init__(self, stdout):
+        """Keep the output.
+
+        Arguments:
+        stdout -- what the command printed
+        """
+        self.stdout = stdout
+        self.returncode = 0

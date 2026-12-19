@@ -22,7 +22,9 @@ temperature (with a Normal / Warm / Hot / Critical word, not just a colour), GPU
 video memory, power draw, graphics clock and fan. A tile the card can't report says why.
 A plain-English line says if anything is holding the GPU back. Built-in Intel graphics,
 which have no sensors of their own, show the processor's temperature (same chip) and how
-much of the time they are awake.
+much of the time they are awake. If the processor has built-in graphics that are
+switched off in the BIOS or UEFI settings, the Overview says so and explains how to switch
+them back on.
 
 **Details**: everything the driver reports, grouped, with **Copy full report** for forum posts.
 

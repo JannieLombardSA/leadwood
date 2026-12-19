@@ -91,6 +91,8 @@
   "graph.seconds_ago": "{seconds} s ago",
   "graph.minutes_ago": "{minutes} min {seconds} s ago",
   "performance.title": "Performance",
+  "built_in_off.title": "Built-in graphics are switched off",
+  "built_in_off.text": "Your processor ({processor}) has {make} graphics built in, but Linux can't see them, so only the separate graphics card is shown here. This nearly always means they are switched off in the computer's firmware settings (BIOS or UEFI), often called Discrete Graphics mode. To use them, restart into those settings and choose Switchable, Hybrid or Dynamic graphics on a laptop, or switch on Integrated Graphics on a desktop. With both switched on, the graphics card can rest when it isn't needed, which saves battery and heat, but games may then need to be told to use the graphics card.",
   "performance.limited": "Running below full speed: {reasons}.",
   "performance.idle": "Idle and slowed down to save power. That's normal.",
   "performance.full_speed": "Nothing is holding the GPU back.",

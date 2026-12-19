@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.4
+
+- **Says when built-in graphics are switched off**: if the processor has Intel or AMD
+  graphics built in but Linux can't see them (usually Discrete Graphics mode in the BIOS
+  or UEFI settings), the Overview explains this in plain words and says which setting
+  brings them back. Virtual machines are left out, and processors without built-in
+  graphics (F and X models) are never flagged.
+- The hybrid-graphics badge only shows when two graphics chips are actually found.
+- Processor names are shown plainly ("Intel Core i5-9300H" rather than
+  "Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz").
+
 ## 0.4.3
 
 - **Built-in Intel graphics show more** (issue #4): temperature now comes from the
