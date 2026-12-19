@@ -42,9 +42,20 @@ show (temperature, load, memory, power, clock, fan) and for which card.
 
 **Report a problem**: click **Report a problem** (bottom left, or Ctrl+Shift+R). Point at the
 part of the app that isn't working (or choose it from a list), say what happened, and check
-exactly what will be sent. Your browser then opens a filled-in issue on this project's GitHub
-page; you sign in and click Submit. Nothing is sent before that, and your user name and home
-folder are removed from the report.
+exactly what will be sent. Click **Send** and it goes straight to this project's
+[GitHub issues](https://github.com/JannieLombardSA/gpu-dashboard/issues) as a public issue.
+**You don't need a GitHub account** and nothing is sent before you click Send. Your user name
+and home folder are removed from the report.
+
+**Suggest a feature**: click **Suggest a feature** (bottom left, or under Settings and about).
+Give the idea a name, say what it should do and, if you like, how it would help you, then
+click **Send**. It becomes a public feature request on GitHub, again with no account needed.
+
+How sending without an account works: the app passes the text to a small relay run by the
+project owner (a Google Apps Script, [`relay/`](relay/README.md)), which creates the GitHub
+issue. The relay accepts text only, at most 30 issues an hour, and the GitHub key it uses
+can do nothing but manage this project's issues. If the relay can't be reached, the window
+says so, keeps what you typed, and offers **Copy**.
 
 **When something goes wrong**: if the app hits a fault in its own code, it doesn't close or
 fail silently. A bar says what part was affected and offers **Report it**, with the error and
@@ -96,9 +107,14 @@ repository, so anyone can check what went into them.
 
 ## Privacy
 
-The app reads your hardware locally. The only network request is the optional start-up
-check for a new app version (to api.github.com). It sends nothing about you or your
-computer. Switch it off under **Settings and about**.
+The app reads your hardware locally. It only uses the network for two things:
+
+- the optional start-up check for a new app version (to api.github.com), which sends
+  nothing about you or your computer; switch it off under **Settings and about**;
+- a problem report or suggestion, and only when you click **Send**. Exactly the text shown
+  in the window goes to the project's relay on script.google.com, which posts it as a
+  public GitHub issue. Google sees the connection as it does for any website; nothing else
+  is kept.
 
 ## How the code is organised (MVVM)
 
@@ -110,19 +126,25 @@ gpu_dashboard/
 │   ├── vendors/               nvidia.py (nvidia-smi), amd.py and intel.py (/sys)
 │   ├── driver_backends.py     one class per distro and driver: check, source, update
 │   ├── app_update.py          GitHub releases: check, download, verify, swap in
+│   ├── problem_report.py      a problem report's text and GitHub address
+│   ├── suggestion.py          a feature suggestion's text and GitHub address
+│   ├── feedback.py            sends a report or suggestion through the relay
+│   ├── language.py            available languages and the chosen one
 │   ├── panel.py               panel choices, start-at-login, launch commands
 │   └── plasma_widget.py       installs and adds the KDE Plasma widget
 ├── services/                words file, theme, settings, log, single instance, process runner
 ├── viewmodels/              display-ready state; no widgets
 ├── views/                   widgets only: show ViewModel state, forward clicks
 ├── resources/
-│   ├── lang/en-GB.json        every word the app shows (one file)
-│   ├── lang/whats-new.en-GB.json  the short release notes shown after an update
+│   ├── lang/en-GB.json        every word the app shows (one file per language; af-ZA.json)
+│   ├── lang/whats-new.*.json  the short release notes shown after an update
+│   ├── feedback/feedback.json the relay's address (empty: open GitHub in the browser)
 │   ├── report/areas.json      the parts of the app a problem can be reported on
 │   ├── style/                 tokens.json + app.qss (every colour and size, one place)
 │   └── plasmoid/              the KDE Plasma panel widget (QML)
 ├── panel_cli.py             prints one reading for the Plasma widget (no Qt, starts fast)
 └── __main__.py              builds Models → ViewModels → View
+relay/                       the feedback relay (Google Apps Script) and how to set it up
 ```
 
 How the code meets the project's coding and interface standards is in

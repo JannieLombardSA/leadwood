@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.7
 
 - **No GitHub account needed**: Report a problem and Suggest a feature can send straight to
   the project through a small relay (`relay/`), so nobody has to sign in or make an account.
-  The window says clearly that it becomes a public issue. Until the relay is set up, the app
-  opens GitHub in the browser as before.
+  The window says clearly that it becomes a public issue. If the relay is ever unavailable,
+  the app says so, keeps the text and offers Copy.
 
 ## 0.3.6
 

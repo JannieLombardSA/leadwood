@@ -1,5 +1,8 @@
 {
   "_about": "Kort vrystellingsnotas wat een keer na 'n bywerking in die program gewys word, nuutste weergawe eerste. Dieselfde weergawes as whats-new.en-GB.json.",
+  "0.3.7": [
+    "Meld 'n probleem aan en Stel 'n funksie voor stuur nou met een klik. Jy het nie meer 'n GitHub-rekening nodig nie."
+  ],
   "0.3.6": [
     "Stel 'n funksie voor: beskryf 'n idee en stuur dit as 'n funksieversoek op GitHub na die ontwikkelaar. In die kantbalk en onder Instellings en meer."
   ],

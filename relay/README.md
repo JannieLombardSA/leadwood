@@ -35,7 +35,7 @@ the browser instead (which needs a GitHub account).
      (it ends in `/exec`).
 5. **Check it.** Open the URL in a browser: it should show
    `{"ok":true,"service":"gpu-dashboard-feedback"}`.
-6. **Put the URL in the app** in
+6. **Put the URL in the app** (done for the official relay) in
    `gpu_dashboard/resources/feedback/feedback.json` (`relay_url`) and
    release a new version.
 

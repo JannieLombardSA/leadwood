@@ -1,4 +1,4 @@
 {
   "_about": "Where problem reports and suggestions are sent without a GitHub account: the address of the feedback relay (relay/feedback-relay.gs, a Google Apps Script web app, ending in /exec). Empty: the app opens GitHub in the browser instead.",
-  "relay_url": ""
+  "relay_url": "https://script.google.com/macros/s/AKfycbwr2VIKXBOCuX98fuBf6ybh3T3pCZc2BxY07FNssdsNXyw386ZFJ6z-OWKax_D4zx3b/exec"
 }

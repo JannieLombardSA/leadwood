@@ -1,5 +1,8 @@
 {
   "_about": "Short release notes shown inside the app once after an update, newest version first. One entry per version: a list of short lines in plain words for people, not developers. Add the new version's entry before every release; a translation is a copy of this file with the same versions.",
+  "0.3.7": [
+    "Report a problem and Suggest a feature now send with one click. You no longer need a GitHub account."
+  ],
   "0.3.6": [
     "Suggest a feature: describe an idea and send it to the developer as a feature request on GitHub. In the sidebar and under Settings and about."
   ],
