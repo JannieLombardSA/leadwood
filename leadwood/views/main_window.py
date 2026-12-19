@@ -291,6 +291,7 @@ class MainWindow(QMainWindow):
         self.app_banner.clicked.connect(
             lambda: self.nav.setCurrentRow(SETTINGS_PAGE))
         vms.updates.restartReady.connect(self._ask_restart_app)
+        vms.panel.reloadSuggested.connect(self._ask_reload_panel)
         for row, (_, _, keys) in enumerate(NAV):
             QShortcut(QKeySequence(keys), self,
                       lambda r=row: self.nav.setCurrentRow(r))
@@ -453,6 +454,12 @@ class MainWindow(QMainWindow):
             (t for t in self._banners.values() if t), ""))
 
     # ---- dialogs ------------------------------------------------------
+
+    def _ask_reload_panel(self):
+        """Offer to reload the panel so it shows the updated widget."""
+        if self._ui.dialogs.confirm("panel_reload.title",
+                                    self._ui.words.t("panel_reload.text")):
+            self._vms.panel.reload_panel()
 
     def _ask_restart(self, driver):
         """Offer to restart the computer after a driver update.

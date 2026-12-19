@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.2
+
+- **The app reloads the KDE panel for you.** Plasma keeps showing the panel widget it
+  loaded until the panel restarts, so after an update the widget could stay outdated until
+  the next login. Leadwood now notices when the panel started before its widget was last
+  updated, and asks whether to reload the panel; one click on Yes does it (the panel
+  disappears for a moment, open windows are not affected).
+- The widget is only reinstalled when it actually changed, so the panel is never reported
+  as outdated without reason.
+
 ## 0.5.1
 
 - **Fixed: the KDE panel widget showed "No module named 'gpu_dashboard'" after updating

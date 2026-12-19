@@ -1,5 +1,8 @@
 {
   "_about": "Short release notes shown inside the app once after an update, newest version first. One entry per version: a list of short lines in plain words for people, not developers. Add the new version's entry before every release; a translation is a copy of this file with the same versions.",
+  "0.5.2": [
+    "After an update, Leadwood offers to reload the panel so the widget shows the new version straight away, with no need to log out."
+  ],
   "0.5.1": [
     "Fixed: the panel widget stopped working after the update to Leadwood until you logged out and back in."
   ],

@@ -1,5 +1,8 @@
 {
   "_about": "Kort vrystellingsnotas wat een keer na 'n bywerking in die program gewys word, nuutste weergawe eerste. Dieselfde weergawes as whats-new.en-GB.json.",
+  "0.5.2": [
+    "Ná 'n bywerking bied Leadwood aan om die paneel te herlaai sodat die widget dadelik die nuwe weergawe wys, sonder om af te meld."
+  ],
   "0.5.1": [
     "Reggestel: die paneelwidget het ná die bywerking na Leadwood opgehou werk totdat jy af- en weer aangemeld het."
   ],

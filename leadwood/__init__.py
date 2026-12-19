@@ -9,7 +9,7 @@ Licensed under the GNU General Public License v3.0 or later.
 
 # Changing this on GitHub's main branch publishes a new release (see
 # .github/workflows/release.yml).
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 # The app's name for the system: the settings and log folders and the
 # one-copy-at-a-time check use it.
 APP_ID = "leadwood"

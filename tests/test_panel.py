@@ -1,8 +1,11 @@
 """Tests for the panel widget: choices, reading text and Plasma steps."""
 
+import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from leadwood.models.desktop_entry import (
     MenuWords, refresh_entry, refresh_icon)
@@ -11,7 +14,9 @@ from leadwood.models.panel import (
 )
 from leadwood.models.plasma_widget import (
     TEMPLATE, WIDGET_ID, PlasmaWidget, WidgetCommands, fill_template,
+    needs_reload,
 )
+from leadwood.models.system import CommandResult
 from leadwood.viewmodels.panel_text import PanelSources, panel_reading
 from tests.fixtures import FakeRunner, ok
 from tests.test_viewmodels import WORDS, card
@@ -118,3 +123,91 @@ class MenuEntryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PanelReloadTests(unittest.TestCase):
+    """Noticing and reloading a panel that runs an older widget."""
+
+    def test_needs_reload(self):
+        """Only a widget changed after the panel started, not yet loaded."""
+        self.assertTrue(needs_reload(200.0, 100.0, 0.0))
+        self.assertFalse(needs_reload(50.0, 100.0, 0.0))
+        self.assertFalse(needs_reload(200.0, 100.0, 200.0))
+        self.assertFalse(needs_reload(None, 100.0, 0.0))
+        self.assertFalse(needs_reload(200.0, None, 0.0))
+
+    def test_identical_widget_is_not_reinstalled(self):
+        """Installing the same widget twice runs kpackagetool6 once."""
+        with tempfile.TemporaryDirectory() as data:
+            runner = CopyingRunner(Path(data) / "plasma/plasmoids")
+            with patch.dict("os.environ", {"XDG_DATA_HOME": data}):
+                widget = PlasmaWidget(runner)
+                self.assertTrue(widget.install(COMMANDS))
+                self.assertTrue(widget.install(COMMANDS))
+        installs = [c for c in runner.calls if c[3] in ("-i", "-u")]
+        self.assertEqual(len(installs), 1)
+
+    def test_panel_start_time(self):
+        """The start comes from the process's ticks and the boot time."""
+        with tempfile.TemporaryDirectory() as folder:
+            proc = Path(folder)
+            # Field n holds the number n, so field 22 (the start) is 22.
+            fields = " ".join(str(n) for n in range(3, 53))
+            (proc / "123").mkdir()
+            (proc / "123" / "stat").write_text(f"123 (plasma shell) {fields}")
+            (proc / "stat").write_text("cpu 1 2 3\nbtime 1000\n")
+            runner = FakeRunner({("pidof",): ok("123")})
+            started = PlasmaWidget(runner).panel_started(proc)
+        self.assertAlmostEqual(started,
+                               1000 + 22 / os.sysconf("SC_CLK_TCK"))
+
+    def test_no_panel_running(self):
+        """Without a running panel there is no start time."""
+        self.assertIsNone(PlasmaWidget(FakeRunner({})).panel_started())
+
+    def test_reload_through_systemd(self):
+        """Plasma 6's panel service is restarted with one command."""
+        runner = FakeRunner({("systemctl",): ok("")})
+        self.assertTrue(PlasmaWidget(runner).reload_panel())
+        self.assertEqual(len(runner.calls), 1)
+
+    def test_reload_without_systemd(self):
+        """Without the service, the panel is stopped and started."""
+        runner = FakeRunner({("kquitapp6",): ok(""), ("kstart",): ok("")})
+        self.assertTrue(PlasmaWidget(runner).reload_panel())
+        self.assertEqual([c[0] for c in runner.calls],
+                         ["systemctl", "kquitapp6", "kstart"])
+
+
+class CopyingRunner(FakeRunner):
+    """Pretends kpackagetool6 installs by copying the widget's folder."""
+
+    def __init__(self, target):
+        """Set up the pretend package tool.
+
+        Arguments:
+        target -- the folder widgets are installed into
+        """
+        super().__init__({})
+        self.target = target
+
+    def __call__(self, cmd, timeout=10):
+        """Copy the widget on an install or upgrade; answer the rest.
+
+        Arguments:
+        cmd -- the command as a list
+        timeout -- ignored
+
+        Returns:
+        A successful CommandResult, or 1 for an unknown widget.
+        """
+        self.calls.append(tuple(cmd))
+        if cmd[3] in ("-i", "-u"):
+            source = Path(cmd[4])
+            shutil.copytree(source, self.target / source.name,
+                            dirs_exist_ok=True)
+            return ok("")
+        if cmd[3] == "-s":
+            installed = (self.target / WIDGET_ID).is_dir()
+            return ok("") if installed else CommandResult(1, "")
+        return ok("")

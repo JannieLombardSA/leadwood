@@ -12,7 +12,8 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from ..models.panel import (PANEL_FIGURES, PanelConfig, is_plasma,
                             launch_command, load_config, save_config,
                             set_autostart)
-from ..models.plasma_widget import PlasmaWidget, WidgetCommands
+from ..models.plasma_widget import (PlasmaWidget, WidgetCommands,
+                                    needs_reload, widget_updated)
 from .details import display_name
 from .jobs import Background
 from .panel_text import PanelSources, panel_reading
@@ -36,6 +37,8 @@ class PanelViewModel(QObject):
     trayChanged = pyqtSignal(bool)       # show or hide the tray icon
     readingChanged = pyqtSignal(object)  # PanelReading for the tray
     cardsChanged = pyqtSignal(object)    # tuple of (slot, name)
+    # The panel still runs an older widget than the installed one.
+    reloadSuggested = pyqtSignal()
 
     def __init__(self, context, parent=None):
         """Set up the panel setting.
@@ -95,13 +98,16 @@ class PanelViewModel(QObject):
     def start(self):
         """Show the tray icon, or refresh the Plasma widget's files.
 
-        Refreshing keeps the widget in step after an app update.
+        Refreshing keeps the widget in step after an app update. The
+        panel only loads an updated widget when it restarts, so if it
+        runs an older one, a reload is offered (reloadSuggested).
         """
         if not self.enabled:
             return
         if self.plasma:
-            self._jobs.run(lambda: self._widget.install(self._commands()),
-                           lambda _result: None)
+            loaded = self._ctx.settings.panel_widget_loaded
+            self._jobs.run(lambda: self._refresh_widget(loaded),
+                           self._on_refreshed)
         else:
             self.trayChanged.emit(True)
 
@@ -204,6 +210,51 @@ class PanelViewModel(QObject):
         self.statusChanged.emit(self._w.t("panel_settings.working"))
         self._jobs.run(self._install, self._on_installed)
 
+    def reload_panel(self):
+        """Restart the panel so it shows the installed widget.
+
+        Runs in the background: the panel takes a moment to come back.
+        """
+        self.statusChanged.emit(self._w.t("panel_reload.working"))
+        self._jobs.run(self._widget.reload_panel, self._on_reloaded)
+
+    def _refresh_widget(self, loaded):
+        """Bring the installed widget up to date (in the background).
+
+        Arguments:
+        loaded -- the widget change the panel is known to have loaded
+
+        Returns:
+        True if the panel runs an older widget and should reload.
+        """
+        self._widget.install(self._commands())
+        return needs_reload(widget_updated(), self._widget.panel_started(),
+                            loaded)
+
+    def _on_refreshed(self, stale):
+        """Offer a panel reload if the panel runs an older widget.
+
+        Arguments:
+        stale -- True if it does; an Exception if checking failed
+        """
+        if isinstance(stale, Exception):
+            LOG.warning("Couldn't refresh the panel widget: %s", stale)
+        elif stale:
+            LOG.info("The panel runs an older widget; offering a reload")
+            self.reloadSuggested.emit()
+
+    def _on_reloaded(self, result):
+        """Say how reloading the panel went.
+
+        Arguments:
+        result -- True if the panel restarted; False or an Exception
+                  if not
+        """
+        done = result is True
+        LOG.info("Panel reload %s", "done" if done else "failed")
+        self.statusChanged.emit(self._w.t(
+            "panel_reload.done" if done else "panel_reload.failed"))
+
     def _install(self):
         """Install the widget and add it to the panel (in the background).
 
@@ -240,6 +291,9 @@ class PanelViewModel(QObject):
             LOG.error("Panel widget install failed: %s", result)
             key = "panel_settings.failed"
         LOG.info("Panel widget: %s", key)
+        if key == "panel_settings.added":
+            # The running panel loaded this widget as it was added.
+            self._ctx.settings.panel_widget_loaded = widget_updated()
         self.statusChanged.emit(self._w.t(key))
 
     def _on_removed(self, _result):

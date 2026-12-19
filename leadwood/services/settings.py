@@ -119,6 +119,28 @@ class Settings:
         self._store.setValue("panel_enabled", on)
 
     @property
+    def panel_widget_loaded(self):
+        """Give the widget change the panel is known to have loaded.
+
+        Returns:
+        The installed widget's change time (seconds since 1970) when it
+        was last added to the running panel, or 0.0.
+        """
+        try:
+            return float(self._store.value("panel_widget_loaded", 0.0))
+        except (TypeError, ValueError):
+            return 0.0
+
+    @panel_widget_loaded.setter
+    def panel_widget_loaded(self, stamp):
+        """Remember that the panel loaded the widget as it is now.
+
+        Arguments:
+        stamp -- the installed widget's change time, or None
+        """
+        self._store.setValue("panel_widget_loaded", float(stamp or 0.0))
+
+    @property
     def last_seen_version(self):
         """Give the version whose release notes were last shown.
 
