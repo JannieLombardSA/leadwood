@@ -51,7 +51,9 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual((config / "leadwood.conf").read_text(), "x=1")
         self.assertTrue((config / "language.json").is_file())
         self.assertTrue((self.homes.state / "leadwood/logs").is_dir())
-        self.assertFalse((self.homes.data / "gpu-dashboard").exists())
+        old = self.homes.data / "gpu-dashboard"
+        self.assertTrue((old / "gpu_dashboard/panel_cli.py").is_file())
+        self.assertFalse((old / ".gpu-dashboard-install").exists())
         self.assertFalse((self.homes.data
                           / "applications/gpu-dashboard.desktop").exists())
         self.assertTrue(result.start_at_login)
@@ -70,6 +72,17 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual((self.homes.config / "leadwood/leadwood.conf")
                          .read_text(), "new=1")
 
+    def test_forwarder_is_put_back_after_0_5_0(self):
+        """A copy moved by 0.5.0 (old folder gone) gets the forwarder."""
+        logs = self.homes.state / "leadwood/logs"
+        make(logs / "gpu-dashboard.log")
+        old = self.homes.data / "gpu-dashboard"
+        (old / ".gpu-dashboard-install").unlink()
+        old.rmdir()
+        result = migration.migrate(self.homes, self.new_root)
+        self.assertIn("forwarder", result.moved)
+        self.assertTrue((old / "gpu_dashboard/__main__.py").is_file())
+
     def test_running_copy_is_never_removed(self):
         """The old folder stays while this copy still runs from it."""
         inside = self.homes.data / "gpu-dashboard/gpu_dashboard"
@@ -82,7 +95,7 @@ class LegacyStandInTests(unittest.TestCase):
 
     def test_copies_the_app_to_the_new_folder(self):
         """The carried app lands in the new install folder, marked."""
-        sys.path.insert(0, str(ROOT / "tools/legacy"))
+        sys.path.insert(0, str(ROOT / "leadwood/resources/legacy"))
         try:
             from gpu_dashboard import __main__ as stand_in
         finally:

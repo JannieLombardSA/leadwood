@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+- **Fixed: the KDE panel widget showed "No module named 'gpu_dashboard'" after updating
+  to 0.5.0.** Plasma keeps running the widget it loaded until the panel restarts, and that
+  old widget still called the old install folder, which 0.5.0 had removed. The old folder
+  now keeps a small forwarder that passes those calls on to Leadwood, and copies that
+  already moved over with 0.5.0 get the forwarder back on their next start. From the next
+  login the panel runs the updated widget and no longer needs it.
+
 ## 0.5.0
 
 - **Renamed to Leadwood.** Now that the app watches the processor and memory too, the old

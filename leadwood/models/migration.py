@@ -2,7 +2,7 @@
 
 Until version 0.5.0 the app was called GPU Dashboard. A copy installed
 under that name updates itself the old way: it unpacks the small
-stand-in package in tools/legacy/, which copies this app to its new
+stand-in package in resources/legacy/, which copies this app to its new
 folder and starts it from there. On that first start everything else
 is moved to the new names, before anything reads it:
 
@@ -10,8 +10,11 @@ is moved to the new names, before anything reads it:
   * logs      ~/.local/state/gpu-dashboard  -> ~/.local/state/leadwood
   * the old menu entry, icon and start-at-login entry are removed (the
     app writes new ones itself)
-  * the old install folder ~/.local/share/gpu-dashboard is removed,
-    once this copy runs from somewhere else
+  * the old install folder ~/.local/share/gpu-dashboard is emptied,
+    once this copy runs from somewhere else, leaving only a small
+    forwarder (resources/legacy/gpu_dashboard). The Plasma panel keeps
+    running the old widget, which calls the old folder, until it
+    restarts at the next login; the forwarder passes those calls on
 
 Every step does nothing when there is nothing to move, so running this
 on every start is safe and quick. A step that fails is reported and
@@ -24,6 +27,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import APP_ID
+
+# The forwarder left in the old install folder.
+FORWARDER = (Path(__file__).resolve().parent.parent / "resources"
+             / "legacy" / "gpu_dashboard")
 
 # The app's names before 0.5.0.
 OLD_ID = "gpu-dashboard"
@@ -79,7 +86,8 @@ def migrate(homes, app_root):
     steps = (("settings", lambda: _move_folder(homes.config)),
              ("logs", lambda: _move_folder(homes.state)),
              ("menu entry", lambda: _remove_menu_entry(homes)),
-             ("old install", lambda: _remove_old_install(homes, app_root)))
+             ("old install", lambda: _replace_old_install(homes, app_root)),
+             ("forwarder", lambda: _restore_forwarder(homes)))
     for name, step in steps:
         try:
             if step():
@@ -149,18 +157,19 @@ def _remove_old_autostart(homes):
     return True
 
 
-def _remove_old_install(homes, app_root):
-    """Remove the old install folder once it is no longer used.
+def _replace_old_install(homes, app_root):
+    """Swap the old install folder for the forwarder once it is unused.
 
     Only a folder that install.sh made (it holds the old marker file)
-    is removed, and never the one this copy runs from.
+    is replaced, and never the one this copy runs from. Without the
+    marker, the old copy's own updater no longer treats it as an app.
 
     Arguments:
     homes -- the Homes
     app_root -- the folder this copy runs from
 
     Returns:
-    True if it was removed.
+    True if it was replaced.
     """
     old = homes.data / OLD_ID
     if not (old / OLD_MARKER).is_file():
@@ -169,4 +178,36 @@ def _remove_old_install(homes, app_root):
     if root == old.resolve() or old.resolve() in root.parents:
         return False
     shutil.rmtree(old)
+    _write_forwarder(old)
     return True
+
+
+def _restore_forwarder(homes):
+    """Put the forwarder back for copies that moved over with 0.5.0.
+
+    Version 0.5.0 removed the old folder outright, which broke an old
+    panel widget still running until the next login. Such a copy still
+    has the old app's log file among its logs.
+
+    Arguments:
+    homes -- the Homes
+
+    Returns:
+    True if the forwarder was put back.
+    """
+    old = homes.data / OLD_ID
+    logs = homes.state / APP_ID / "logs"
+    if old.exists() or not any(logs.glob(f"{OLD_ID}.log*")):
+        return False
+    _write_forwarder(old)
+    return True
+
+
+def _write_forwarder(folder):
+    """Write the forwarder package into a folder.
+
+    Arguments:
+    folder -- the old install folder (made if missing)
+    """
+    shutil.copytree(FORWARDER, folder / "gpu_dashboard",
+                    ignore=shutil.ignore_patterns("__pycache__"))

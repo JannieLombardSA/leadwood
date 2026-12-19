@@ -7,10 +7,11 @@ start-at-login entry, all as `python3 -m gpu_dashboard`. It:
      unless a Leadwood install is already there;
   2. starts Leadwood from there, in place of this process.
 
-Leadwood then moves the settings and logs over and removes the old
-install folder (see leadwood/models/migration.py). If the new folder
-can't be written, Leadwood runs from the copy carried here instead, so
-the app still opens.
+Leadwood then moves the settings and logs over and replaces the old
+install folder with this small package alone (see
+leadwood/models/migration.py), so old shortcuts still open Leadwood.
+If the new folder can't be written, Leadwood runs from the copy
+carried here instead, so the app still opens.
 """
 
 import os
@@ -50,6 +51,8 @@ def install_copy(target):
     """
     if (target / MARKER).is_file() and (target / "leadwood").is_dir():
         return target       # already moved, or installed fresh
+    if not BUNDLED.is_dir():
+        return None         # the forwarder left after a move
     staged = target / "leadwood.new"
     try:
         target.mkdir(parents=True, exist_ok=True)
