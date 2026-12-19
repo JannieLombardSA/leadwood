@@ -8,14 +8,16 @@ can't report becomes a muted tile whose caption says why.
 from dataclasses import dataclass
 
 from .format import joined, number
-from .tiles import Graph, GraphTiming, Tile, temperature_status
+from .tiles import (
+    PROCESSOR_LIMIT_C, Graph, GraphTiming, Tile, temperature_status,
+)
 
 MIB_PER_GIB = 1024
 PERCENT = 100
 # Most desktop and laptop processors slow themselves down at about
 # 95-100 °C. Measured against 95 °C, the tile turns Warm from 80 °C
 # and Hot from 90 °C, in time to notice.
-CPU_LIMIT_C = 95
+CPU_LIMIT_C = PROCESSOR_LIMIT_C
 TEMP_GRAPH_FLOOR_C = 20
 TEMP_GRAPH_TOP_C = 100
 # The tiles, in page order: (figure, words key of its title).

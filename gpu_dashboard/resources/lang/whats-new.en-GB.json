@@ -1,5 +1,9 @@
 {
   "_about": "Short release notes shown inside the app once after an update, newest version first. One entry per version: a list of short lines in plain words for people, not developers. Add the new version's entry before every release; a translation is a copy of this file with the same versions.",
+  "0.4.3": [
+    "Built-in Intel graphics now show temperature (from the processor's sensor, as they share its chip) and how busy they are.",
+    "The update check now works even when GitHub limits requests from your connection."
+  ],
   "0.4.2": [
     "The window now adapts to its size: tiles, cards and buttons rearrange to fit, from half a laptop screen to a wide monitor."
   ],

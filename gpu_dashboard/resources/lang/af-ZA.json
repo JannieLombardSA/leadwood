@@ -519,5 +519,8 @@
   "area.tile.cpu_power": "Verwerkerkragteël of sy wagwoordvenster",
   "area.tile.ram": "Werkgeheueteël (RAM)",
   "area.tile.swap": "Ruilspasieteël",
-  "area.cpu": "Verwerker en geheue-bladsy (kerne, besigste programme) of sy opsomming op Oorsig"
+  "area.cpu": "Verwerker en geheue-bladsy (kerne, besigste programme) of sy opsomming op Oorsig",
+  "tile.temp.shared": "Die verwerker se sensor: ingeboude grafika deel sy skyfie",
+  "tile.load.awake": "Deel van die tyd wat die grafika wakker is (nie in kragbesparende slaap nie)",
+  "tile.load.measuring": "Meet…"
 }

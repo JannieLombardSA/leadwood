@@ -12,6 +12,9 @@ from .format import joined, number
 # The temperature levels are measured against the card's own limit:
 # within 15 °C of it is Warm, within 5 °C is Hot, at it is Critical.
 DEFAULT_LIMIT_C = 90      # used when the card reports no limit
+# Built-in graphics show the processor's temperature (same chip), so
+# they are judged like a processor: most slow down at about 95 °C.
+PROCESSOR_LIMIT_C = 95
 # Cards that report only a shutdown limit: treat 10 °C below it as the
 # limit, so the warning comes in time.
 CRITICAL_MARGIN_C = 10
@@ -169,11 +172,15 @@ class TileBuilder:
         gpu = self._gpu
         if gpu.temp is None:
             return self._missing("temp")
-        limit = temperature_limit(gpu.thresholds)
-        caption = joined(self._w, (
-            self._limit_caption(),
-            gpu.temp_hotspot is not None and self._w.t(
-                "tile.temp.hotspot", value=gpu.temp_hotspot)))
+        if gpu.temp_note:
+            limit = PROCESSOR_LIMIT_C
+            caption = self._w.t(gpu.temp_note)
+        else:
+            limit = temperature_limit(gpu.thresholds)
+            caption = joined(self._w, (
+                self._limit_caption(),
+                gpu.temp_hotspot is not None and self._w.t(
+                    "tile.temp.hotspot", value=gpu.temp_hotspot)))
         return Tile("temp", self._title("temp"), number(self._w, gpu.temp),
                     self._w.t("unit.celsius"), caption,
                     self._graph("temp", (TEMP_GRAPH_FLOOR_C,
@@ -199,7 +206,8 @@ class TileBuilder:
         return Tile("util", self._title("util"),
                     number(self._w, gpu.util_gpu),
                     self._w.t("unit.percent"),
-                    caption or self._w.t("tile.load.caption"),
+                    caption or self._w.t(gpu.util_note
+                                         or "tile.load.caption"),
                     self._graph("util", (0, PERCENT)))
 
     def memory(self):

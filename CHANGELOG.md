@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3
+
+- **Built-in Intel graphics show more** (issue #4): temperature now comes from the
+  processor's sensor (the graphics share its chip, and the tile says so), and load is the
+  share of time the graphics are awake, from the driver's power-saving sleep counter. Both
+  need no extra permissions. Older chips such as 3rd-generation Core (Ivy Bridge) included.
+- **Update check works on busy connections**: when GitHub's API refuses because too many
+  requests came from the same internet connection, the app finds the newest release through
+  its web page instead. Downloads are still checked against the published checksums.
+
 ## 0.4.2
 
 - **Responsive layout**: pages rearrange to the window's width instead of using fixed

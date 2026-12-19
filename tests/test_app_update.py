@@ -131,3 +131,60 @@ class AppUpdateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LimitedDownloader:
+    """Pretends GitHub's API is limiting requests."""
+
+    def __init__(self, page):
+        """Set up the pretend answers.
+
+        Arguments:
+        page -- the address the latest-release page redirects to
+        """
+        self.page = page
+
+    def get(self, url, timeout=0):
+        """Refuse every API request, as GitHub does when limiting.
+
+        Arguments:
+        url -- the address
+        timeout -- ignored
+
+        Raises HTTPError 403.
+        """
+        raise app_update.urllib.error.HTTPError(
+            url, 403, "rate limit exceeded", {}, None)
+
+    def final_address(self, url, timeout=0):
+        """Answer where the latest-release page leads.
+
+        Arguments:
+        url -- the address
+        timeout -- ignored
+
+        Returns:
+        The redirected address.
+        """
+        return self.page
+
+
+class RateLimitTests(unittest.TestCase):
+    """The update check when GitHub's API limits requests."""
+
+    def test_release_found_through_its_page(self):
+        """The version and download addresses come from the page."""
+        repo = "owner/app"
+        page = "https://github.com/owner/app/releases/tag/v1.2.3"
+        release = app_update.fetch_latest(repo, LimitedDownloader(page))
+        self.assertEqual(release.version, "1.2.3")
+        self.assertEqual(release.tarball_name, "gpu-dashboard-1.2.3.tar.gz")
+        self.assertEqual(
+            release.checksums_url,
+            "https://github.com/owner/app/releases/download/v1.2.3/"
+            "SHA256SUMS")
+
+    def test_unexpected_page_gives_no_release(self):
+        """A page that names no version offers no update."""
+        downloader = LimitedDownloader("https://github.com/login")
+        self.assertIsNone(app_update.fetch_latest("owner/app", downloader))

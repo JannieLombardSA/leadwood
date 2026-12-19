@@ -152,6 +152,42 @@ class IntelTests(unittest.TestCase):
         self.assertTrue(card.shared_memory)
         self.assertEqual(card.reason("util"), "tile.load.intel")
 
+    def test_built_in_temperature_and_activity(self):
+        """Built-in graphics show the processor's sensor and how much of
+        the time they were awake, from the sleep counter."""
+        with tempfile.TemporaryDirectory() as root:
+            card_dir = "bus/pci/devices/0000:00:02.0/drm/card0/"
+            write(root, card_dir + "gt_cur_freq_mhz", "650")
+            write(root, card_dir + "power/rc6_enable", "1")
+            write(root, card_dir + "power/rc6_residency_ms", "1000")
+            write(root, "class/hwmon/hwmon2/name", "coretemp")
+            write(root, "class/hwmon/hwmon2/temp1_input", "58000")
+            write(root, "class/hwmon/hwmon2/temp1_label", "Package id 0")
+            reader = gpu.IntelReader(Path(root))
+            times = iter((10.0, 12.0))
+            reader.clock = lambda: next(times)
+            card = gpu.parse_lspci(LSPCI)[0]
+            first = reader.read(card, True)
+            # 2 seconds passed, 1.5 of them asleep: awake 25 %.
+            write(root, card_dir + "power/rc6_residency_ms", "2500")
+            second = reader.read(card, True)
+        self.assertEqual((second.temp, second.temp_note),
+                         (58, "tile.temp.shared"))
+        self.assertIsNone(first.util_gpu)
+        self.assertEqual(first.reason("util"), "tile.load.measuring")
+        self.assertEqual(second.util_gpu, 25)
+
+    def test_sleep_switched_off_is_not_read_as_busy(self):
+        """With power-saving sleep off, no activity figure is made up."""
+        with tempfile.TemporaryDirectory() as root:
+            card_dir = "bus/pci/devices/0000:00:02.0/drm/card0/"
+            write(root, card_dir + "power/rc6_enable", "0")
+            write(root, card_dir + "power/rc6_residency_ms", "0")
+            card = gpu.parse_lspci(LSPCI)[0]
+            info = gpu.IntelReader(Path(root)).read(card, True)
+        self.assertIsNone(info.util_gpu)
+        self.assertEqual(info.reason("util"), "tile.load.intel")
+
     def test_arc_power_from_energy(self):
         """Arc power is worked out from energy used between readings."""
         with tempfile.TemporaryDirectory() as root:

@@ -101,6 +101,11 @@ class GpuInfo:
     thresholds: Thresholds = Thresholds()
     processes: tuple = field(default_factory=tuple)
     unavailable: tuple = ()     # ((figure, words key), ...)
+    # Words keys of a note on how a figure was measured, when it isn't
+    # the card's own reading (built-in Intel graphics): shown as the
+    # tile's caption.
+    temp_note: str = ""
+    util_note: str = ""
 
     def reason(self, figure):
         """Say why a figure is missing.

@@ -15,13 +15,28 @@ import json
 import shutil
 import sys
 import tarfile
+import re
 import tempfile
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
 # GitHub's address for "the newest release of this repository".
 API_URL = "https://api.github.com/repos/{repo}/releases/latest"
+# GitHub's API answers at most 60 times an hour per internet address
+# without an account; a shared connection (an office, a lodge) can use
+# that up. The plain web address of the latest release isn't limited
+# that way: it redirects to the newest release's page, whose address
+# names the version. The download addresses follow from it.
+LATEST_PAGE_URL = "https://github.com/{repo}/releases/latest"
+DOWNLOAD_URL = "https://github.com/{repo}/releases/download/{tag}/{name}"
+TARBALL_NAME = "gpu-dashboard-{version}.tar.gz"
+# The API's answers when it is limiting: "403 rate limit exceeded" or
+# "429 too many requests".
+RATE_LIMITED = (403, 429)
+# The end of a release page's address: ".../releases/tag/v0.4.2"
+RELEASE_TAG = re.compile(r"/releases/tag/(v?(\d+(?:\.\d+){1,3}))$")
 # install.sh leaves this empty file in the install folder. Only a copy
 # installed that way updates itself, so a copy run from a download or
 # a distribution package is never overwritten.
@@ -70,6 +85,23 @@ class Downloader:
         """
         self._user_agent = user_agent
         self._open = opener
+
+    def final_address(self, url, timeout=SHORT_TIMEOUT):
+        """Find where a web address leads after its redirects.
+
+        Only the headers are fetched (a HEAD request), not the page.
+
+        Arguments:
+        url -- the address, always https
+        timeout -- seconds to wait before giving up
+
+        Returns:
+        The address finally reached.
+        """
+        request = urllib.request.Request(url, method="HEAD", headers={
+            "User-Agent": self._user_agent})
+        with self._open(request, timeout=timeout) as response:
+            return response.geturl()
 
     def get(self, url, timeout=SHORT_TIMEOUT):
         """Download a file.
@@ -157,10 +189,42 @@ def fetch_latest(repo, downloader):
     downloader -- a Downloader
 
     Returns:
-    The Release, or None if it is incomplete.
+    The Release, or None if it is incomplete. When the API is
+    limiting requests, the release is found through its web page
+    instead (release_from_page), so the check still works.
     """
-    return parse_release(json.loads(downloader.get(
-        API_URL.format(repo=repo))))
+    try:
+        return parse_release(json.loads(downloader.get(
+            API_URL.format(repo=repo))))
+    except urllib.error.HTTPError as error:
+        if error.code not in RATE_LIMITED:
+            raise
+        return release_from_page(repo, downloader)
+
+
+def release_from_page(repo, downloader):
+    """Find the newest release through GitHub's web pages.
+
+    Arguments:
+    repo -- "owner/repository"
+    downloader -- a Downloader
+
+    Returns:
+    The Release (without notes: those come from the API only), or
+    None when the address doesn't name a version.
+    """
+    page = downloader.final_address(LATEST_PAGE_URL.format(repo=repo))
+    match = RELEASE_TAG.search(page)
+    if match is None:
+        return None
+    tag, version = match.group(1), match.group(2)
+    name = TARBALL_NAME.format(version=version)
+    return Release(version=version, notes="", page_url=page,
+                   tarball_name=name,
+                   tarball_url=DOWNLOAD_URL.format(repo=repo, tag=tag,
+                                                   name=name),
+                   checksums_url=DOWNLOAD_URL.format(repo=repo, tag=tag,
+                                                     name="SHA256SUMS"))
 
 
 def managed_install_dir(package_file=None):

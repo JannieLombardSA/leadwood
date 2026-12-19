@@ -519,5 +519,8 @@
   "area.tile.cpu_power": "CPU power tile or its password window",
   "area.tile.ram": "Memory (RAM) tile",
   "area.tile.swap": "Swap tile",
-  "area.cpu": "CPU & RAM page (cores, busiest programs) or its Overview summary"
+  "area.cpu": "CPU & RAM page (cores, busiest programs) or its Overview summary",
+  "tile.temp.shared": "The processor's sensor: built-in graphics share its chip",
+  "tile.load.awake": "Share of time the graphics are awake (not in power-saving sleep)",
+  "tile.load.measuring": "Measuring…"
 }
