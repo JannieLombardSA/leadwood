@@ -21,6 +21,7 @@ from .system_page import SystemPage
 from ..services.error_log import ERRORS
 from .area_picker import AreaPicker
 from .report_dialog import ReportDialog
+from .responsive import ResponsiveRow
 from .suggestion_dialog import SuggestionDialog
 from .tray import TrayIcon
 from .widgets import Banner, Card, CardSelector, label, mark_area, paragraph
@@ -198,14 +199,16 @@ class MainWindow(QMainWindow):
         margin = ui.theme.size("page_margin")
         header = QVBoxLayout()
         header.setContentsMargins(margin, 0, margin, 0)
-        top = QHBoxLayout()
+        # Card buttons beside the title on a wide window, under it on a
+        # narrow one.
+        top = ResponsiveRow(ui, ResponsiveRow.SPACE_BEFORE_LAST)
         self.title = label(ui.words.t("header.looking"), "pageTitle")
         mark_area(self.title, "area.header")
-        top.addWidget(self.title, 1)
+        top.add(self.title)
         self.selector = CardSelector()
         mark_area(self.selector, "area.header")
-        top.addWidget(self.selector, 0, Qt.AlignmentFlag.AlignTop)
-        header.addLayout(top)
+        top.add(self.selector)
+        header.addWidget(top)
         self.subtitle = label("", "secondary")
         mark_area(self.subtitle, "area.header")
         header.addWidget(self.subtitle)

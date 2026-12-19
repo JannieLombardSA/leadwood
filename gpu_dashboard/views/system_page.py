@@ -7,18 +7,20 @@ memory. It only shows SystemState and passes clicks back.
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QGridLayout, QHBoxLayout, QHeaderView, QProgressBar,
+    QAbstractItemView, QHeaderView, QProgressBar,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .pages import page_layout, scrolling
+from .responsive import ResponsiveGrid, ResponsiveRow
 from .widgets import Card, StatTile, label, mark_area, paragraph
 
+# The most tiles, core bars and tables to a row, on a wide window;
+# narrower windows get fewer (see responsive.py).
 TILE_COLUMNS = 3
 TILE_COUNT = 6
-# Per-core bars: how many to a row. Eight fits a laptop window and
-# keeps 16 threads to two rows.
-CORE_COLUMNS = 8
+CORE_COLUMNS = 16
+TABLE_COLUMNS = 2
 PERCENT_STEPS = 100
 # Busiest-programs tables: (words key of the column title, ...).
 CPU_COLUMNS = ("busiest.column.name", "busiest.column.cpu",
@@ -31,7 +33,7 @@ NUMBER_COLUMNS = (1, 2)
 
 
 class CoreBars(QWidget):
-    """A small labelled bar per logical core."""
+    """A small labelled bar per logical core, as many to a row as fit."""
 
     def __init__(self, ui):
         """Start with no bars; they appear with the first reading.
@@ -41,10 +43,10 @@ class CoreBars(QWidget):
         """
         super().__init__()
         self._ui = ui
-        self._grid = QGridLayout(self)
-        self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setHorizontalSpacing(ui.theme.size("small_gap"))
-        self._grid.setVerticalSpacing(ui.theme.size("small_gap"))
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self._grid = ResponsiveGrid(ui, "core_cell_width", CORE_COLUMNS)
+        layout.addWidget(self._grid)
         self._bars = []         # (name label, bar, value label) per core
 
     def show_cores(self, cores):
@@ -54,33 +56,30 @@ class CoreBars(QWidget):
         cores -- CoreLoads from the SystemState
         """
         while len(self._bars) < len(cores):
-            self._add_bar(len(self._bars))
+            self._add_bar()
         for (name, bar, value), core in zip(self._bars, cores):
             name.setText(core.label)
             bar.setValue(round(core.percent))
             value.setText(core.text)
 
-    def _add_bar(self, index):
-        """Add one core's bar to the grid.
-
-        Arguments:
-        index -- the core's position
-        """
-        cell = QVBoxLayout()
-        cell.setSpacing(0)
+    def _add_bar(self):
+        """Add one core's bar to the grid."""
+        cell = QWidget()
+        column = QVBoxLayout(cell)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
         name = label("", "secondary")
         bar = QProgressBar()
         bar.setObjectName("thin")
         bar.setRange(0, PERCENT_STEPS)
         bar.setTextVisible(False)
-        # Bars may shrink well below their natural width, so eight to
-        # a row fit a laptop window without a sideways scroll bar.
+        # Bars may shrink well below their natural width; the grid
+        # decides how many fit a row.
         bar.setMinimumWidth(self._ui.theme.size("core_bar_min_width"))
         value = label("", "secondary")
         for widget in (name, bar, value):
-            cell.addWidget(widget)
-        self._grid.addLayout(cell, index // CORE_COLUMNS,
-                             index % CORE_COLUMNS)
+            column.addWidget(widget)
+        self._grid.add(cell)
         self._bars.append((name, bar, value))
 
 
@@ -146,17 +145,13 @@ class SystemPage(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrolling(content))
-        grid = QGridLayout()
-        grid.setSpacing(ui.theme.size("gap"))
+        grid = ResponsiveGrid(ui, "tile_min_width", TILE_COLUMNS)
         self.tiles = []
-        for index in range(TILE_COUNT):
+        for _ in range(TILE_COUNT):
             tile = StatTile(ui)
-            grid.addWidget(tile, index // TILE_COLUMNS, index % TILE_COLUMNS)
+            grid.add(tile)
             self.tiles.append(tile)
-        # Equal columns, whatever each tile's words happen to be.
-        for column in range(TILE_COLUMNS):
-            grid.setColumnStretch(column, 1)
-        layout.addLayout(grid)
+        layout.addWidget(grid)
         layout.addWidget(self._power_card(ui))
         cores = Card(ui)
         mark_area(cores, "area.cpu")
@@ -164,7 +159,7 @@ class SystemPage(QWidget):
         self.cores = CoreBars(ui)
         cores.body.addWidget(self.cores)
         layout.addWidget(cores)
-        layout.addLayout(self._tables(ui))
+        layout.addWidget(self._tables(ui))
         layout.addStretch()
 
     def _power_card(self, ui):
@@ -179,31 +174,30 @@ class SystemPage(QWidget):
         w = ui.words
         self.power_card = Card(ui)
         mark_area(self.power_card, "area.tile.cpu_power")
-        row = QHBoxLayout()
+        row = ResponsiveRow(ui, ResponsiveRow.SPACE_BEFORE_LAST)
         text = paragraph(ui, "secondary")
         text.setText(w.t("cpu.power.offer"))
-        row.addWidget(text)
-        row.addStretch()
+        row.add(text)
         button = QPushButton(w.t("cpu.power.show"))
         button.setObjectName("primary")
         button.clicked.connect(self.powerRequested)
-        row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.power_card.body.addLayout(row)
+        row.add(button)
+        self.power_card.body.addWidget(row)
         self.power_card.hide()
         return self.power_card
 
     def _tables(self, ui):
-        """Build the two "busiest programs" cards side by side.
+        """Build the two "busiest programs" cards: side by side on a wide
+        window, one above the other on a narrow one.
 
         Arguments:
         ui -- the UiContext
 
         Returns:
-        Their layout.
+        Their grid.
         """
         w = ui.words
-        row = QHBoxLayout()
-        row.setSpacing(ui.theme.size("gap"))
+        row = ResponsiveGrid(ui, "table_min_width", TABLE_COLUMNS)
         self.by_cpu = programs_table(w, CPU_COLUMNS)
         self.by_memory = programs_table(w, MEMORY_COLUMNS)
         for title, table in (("busiest.cpu", self.by_cpu),
@@ -212,7 +206,7 @@ class SystemPage(QWidget):
             mark_area(card, "area.cpu")
             card.body.addWidget(label(w.t(title), "sectionTitle"))
             card.body.addWidget(table)
-            row.addWidget(card)
+            row.add(card)
         return row
 
     def show_state(self, state):

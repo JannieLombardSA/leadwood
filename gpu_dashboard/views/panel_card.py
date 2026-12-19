@@ -1,18 +1,19 @@
 """VIEW: the Panel widget card on the Settings page."""
 
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QGridLayout, QHBoxLayout,
+    QCheckBox, QComboBox, QHBoxLayout,
 )
 
 from ..models.panel import SYSTEM_FIGURES
+from .responsive import ResponsiveGrid
 from .widgets import Card, label, paragraph
 
 # The figure boxes, in two groups: (words key of the group, which
 # figures belong to it).
 FIGURE_GROUPS = (("panel_settings.group_gpu", False),
                  ("panel_settings.group_system", True))
-# Tick boxes per row within a group.
-BOXES_PER_ROW = 3
+# The most tick boxes to a row within a group (wide window).
+BOXES_PER_ROW = 6
 
 
 class PanelCard(Card):
@@ -54,29 +55,24 @@ class PanelCard(Card):
         layout = self.body
         self._options.append(label(w.t("panel_settings.figures")))
         layout.addWidget(self._options[-1])
-        # Each group gets its own heading and rows of three boxes, so
-        # nine boxes fit the narrowest window in every language.
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(ui.theme.size("gap"))
+        # Each group gets its own heading, then as many boxes to a row
+        # as the window's width allows.
         choices = self._panel.figure_choices()
-        row = 0
         for group_key, system in FIGURE_GROUPS:
             group = label(w.t(group_key), "secondary")
-            grid.addWidget(group, row, 0, 1, BOXES_PER_ROW)
+            layout.addWidget(group)
             self._options.append(group)
-            row += 1
-            keys = [c for c in choices if (c[0] in SYSTEM_FIGURES) == system]
-            for index, (key, title, chosen) in enumerate(keys):
+            boxes = ResponsiveGrid(ui, "figure_box_width", BOXES_PER_ROW)
+            for key, title, chosen in choices:
+                if (key in SYSTEM_FIGURES) != system:
+                    continue
                 box = QCheckBox(title)
                 box.setChecked(chosen)
                 box.toggled.connect(
                     lambda on, k=key: self._panel.set_figure(k, on))
-                grid.addWidget(box, row + index // BOXES_PER_ROW,
-                               index % BOXES_PER_ROW)
+                boxes.add(box)
                 self._options.append(box)
-            row += (len(keys) + BOXES_PER_ROW - 1) // BOXES_PER_ROW
-        grid.setColumnStretch(BOXES_PER_ROW, 1)
-        layout.addLayout(grid)
+            layout.addWidget(boxes)
         card_row = QHBoxLayout()
         card_label = label(w.t("panel_settings.card"))
         card_row.addWidget(card_label)

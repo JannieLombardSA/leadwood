@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from .details import build_details, build_header, display_name
-from .format import number, with_unit
+from .format import with_unit
 from .jobs import Background
 from .tiles import GraphTiming, TileBuilder
 

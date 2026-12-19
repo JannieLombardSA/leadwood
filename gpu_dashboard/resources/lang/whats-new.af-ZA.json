@@ -1,5 +1,8 @@
 {
   "_about": "Kort vrystellingsnotas wat een keer na 'n bywerking in die program gewys word, nuutste weergawe eerste. Dieselfde weergawes as whats-new.en-GB.json.",
+  "0.4.2": [
+    "Die venster pas nou by sy grootte aan: teëls, kaarte en knoppies herrangskik om te pas, van 'n halwe skootrekenaarskerm tot 'n wye monitor."
+  ],
   "0.4.1": [
     "Die saamgedrukte teëls op Oorsig is reggestel: die bladsy blaai nou op 'n kort venster in plaas daarvan om hulle saam te druk.",
     "'n Onnodige blaaibalk in die bladsykieslys is reggestel."

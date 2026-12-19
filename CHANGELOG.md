@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2
+
+- **Responsive layout**: pages rearrange to the window's width instead of using fixed
+  columns. Tiles go three, two or one to a row; core bars fill the row (all 16 on a wide
+  screen); the busiest-programs tables and Details cards sit side by side or stack; rows of
+  buttons and the card buttons in the header stack when they don't fit.
+- The window can now be as narrow as 680 pixels (half a 1366-pixel laptop screen), with no
+  sideways scrolling on any page, in English and Afrikaans.
+
 ## 0.4.1
 
 - Fixed: on a window shorter than the Overview, its tiles were squeezed until the figures ran

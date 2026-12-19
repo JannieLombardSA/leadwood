@@ -6,7 +6,6 @@ from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QFormLayout,
-    QGridLayout,
     QHBoxLayout, QHeaderView, QPlainTextEdit, QProgressBar, QPushButton,
     QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
     QWidget,
@@ -16,13 +15,14 @@ from .. import LACT_URL
 from ..services.settings import MAX_REFRESH, MIN_REFRESH
 from .panel_card import PanelCard
 from .power_card import PowerCard
+from .responsive import ResponsiveGrid, ResponsiveRow
 from .widgets import (
     Card, StatTile, StatusIcon, label, link_label, mark_area, paragraph,
     value_label,
 )
 
-TILE_COLUMNS = 3          # Overview tiles per row
-DETAIL_COLUMNS = 2        # Details cards per row
+TILE_COLUMNS = 3          # most Overview tiles per row (wide window)
+DETAIL_COLUMNS = 2        # most Details cards per row (wide window)
 COPIED_MS = 2000          # how long "Copied" shows on the copy button
 # Programs table: the memory and process-number columns hold numbers,
 # which the GUI guidelines say to right-align so they compare easily.
@@ -173,18 +173,14 @@ class OverviewPage(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrolling(content))
-        grid = QGridLayout()
-        grid.setSpacing(ui.theme.size("gap"))
+        # As many tiles to a row as the window's width allows.
+        grid = ResponsiveGrid(ui, "tile_min_width", TILE_COLUMNS)
         self.tiles = []
-        for index in range(6):
+        for _ in range(6):
             tile = StatTile(ui)
-            grid.addWidget(tile, index // TILE_COLUMNS,
-                           index % TILE_COLUMNS)
+            grid.add(tile)
             self.tiles.append(tile)
-        # Equal columns, whatever each tile's words happen to be.
-        for column in range(TILE_COLUMNS):
-            grid.setColumnStretch(column, 1)
-        layout.addLayout(grid)
+        layout.addWidget(grid)
         self.performance = Card(ui)
         mark_area(self.performance, "area.performance")
         self.performance.body.addWidget(
@@ -209,14 +205,13 @@ class OverviewPage(QWidget):
         card = Card(ui)
         mark_area(card, "area.cpu")
         card.body.addWidget(label(w.t("summary.title"), "sectionTitle"))
-        row = QHBoxLayout()
+        row = ResponsiveRow(ui, ResponsiveRow.SPACE_BEFORE_LAST)
         self.summary = paragraph(ui)
-        row.addWidget(self.summary)
-        row.addStretch()
+        row.add(self.summary)
         button = QPushButton(w.t("summary.open"))
         button.clicked.connect(self.systemRequested)
-        row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
-        card.body.addLayout(row)
+        row.add(button)
+        card.body.addWidget(row)
         return card
 
     @staticmethod
@@ -285,20 +280,22 @@ class DetailsPage(QWidget):
         self._ui = ui
         self._vm = vm
         layout = page_layout(ui, self)
-        top = QHBoxLayout()
+        top = ResponsiveRow(ui, ResponsiveRow.SPACE_BEFORE_LAST)
         intro = paragraph(ui, "secondary")
         intro.setText(ui.words.t("details.intro"))
-        top.addWidget(intro)
-        top.addStretch(1)
+        top.add(intro)
         self.copy_button = QPushButton(ui.words.t("details.copy"))
         self.copy_button.setToolTip(ui.words.t("details.copy_tip"))
         self.copy_button.clicked.connect(self._copy)
-        top.addWidget(self.copy_button)
-        layout.addLayout(top)
+        top.add(self.copy_button)
+        layout.addWidget(top)
         content = QWidget()
-        self.grid = QGridLayout(content)
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setSpacing(ui.theme.size("gap"))
+        column = QVBoxLayout(content)
+        column.setContentsMargins(0, 0, 0, 0)
+        # As many cards to a row as the window's width allows.
+        self.grid = ResponsiveGrid(ui, "detail_min_width", DETAIL_COLUMNS)
+        column.addWidget(self.grid)
+        column.addStretch(1)
         layout.addWidget(scrolling(content), 1)
         self._cards = []     # FormRows of each Details card
         # The groups and row labels shown; the cards are only rebuilt
@@ -325,10 +322,7 @@ class DetailsPage(QWidget):
         Arguments:
         groups -- the DetailGroups
         """
-        while self.grid.count():
-            item = self.grid.takeAt(0)
-            if item.widget() is not None:
-                item.widget().deleteLater()
+        self.grid.clear()
         self._cards = []
         for index, group in enumerate(groups):
             card = Card(self._ui)
@@ -336,10 +330,8 @@ class DetailsPage(QWidget):
             form = make_form(self._ui)
             card.body.addLayout(form)
             card.body.addStretch()
-            self.grid.addWidget(card, index // DETAIL_COLUMNS,
-                                index % DETAIL_COLUMNS)
+            self.grid.add(card)
             self._cards.append(FormRows(form))
-        self.grid.setRowStretch(len(groups) // DETAIL_COLUMNS + 1, 1)
 
     def _copy(self):
         """Copy the full report to the clipboard and say so."""
@@ -732,18 +724,17 @@ class SettingsPage(QWidget):
         card.body.addLayout(row)
         self.progress = thin_progress()
         card.body.addWidget(self.progress)
-        card.body.addLayout(self._update_buttons())
+        card.body.addWidget(self._update_buttons())
         return card
 
     def _update_buttons(self):
         """Build the App updates buttons (project page, check, install).
 
         Returns:
-        Their layout.
+        Their row (stacked on a narrow window).
         """
         w = self._ui.words
-        buttons = QHBoxLayout()
-        buttons.addStretch()
+        buttons = ResponsiveRow(self._ui, ResponsiveRow.SPACE_FIRST)
         page = QPushButton(w.t("app_update.project_page"))
         page.setVisible(bool(self._updates.project_url))
         page.clicked.connect(lambda: QDesktopServices.openUrl(
@@ -755,7 +746,7 @@ class SettingsPage(QWidget):
         self.install_button.clicked.connect(self._install)
         self.install_button.hide()
         for button in (page, self.check_button, self.install_button):
-            buttons.addWidget(button)
+            buttons.add(button)
         return buttons
 
     def _about_card(self):
@@ -778,7 +769,7 @@ class SettingsPage(QWidget):
         lines.append(w.t("about.trademarks"))
         text.setText("<br>".join(lines))
         card.body.addWidget(text)
-        card.body.addLayout(self._help_buttons())
+        card.body.addWidget(self._help_buttons())
         return card
 
     def _help_buttons(self):
@@ -786,11 +777,10 @@ class SettingsPage(QWidget):
         feature, release notes, and the log folder.
 
         Returns:
-        Their layout.
+        Their row (stacked on a narrow window).
         """
         w = self._ui.words
-        row = QHBoxLayout()
-        row.addStretch()
+        row = ResponsiveRow(self._ui, ResponsiveRow.SPACE_FIRST)
         logs = QPushButton(w.t("about.open_logs"))
         logs.setToolTip(w.t("about.open_logs_tip"))
         logs.clicked.connect(lambda: QDesktopServices.openUrl(
@@ -802,7 +792,7 @@ class SettingsPage(QWidget):
         suggest = QPushButton(w.t("suggest.button"))
         suggest.clicked.connect(self.suggestionRequested)
         for button in (logs, notes, report, suggest):
-            row.addWidget(button)
+            row.add(button)
         return row
 
     def _install(self):

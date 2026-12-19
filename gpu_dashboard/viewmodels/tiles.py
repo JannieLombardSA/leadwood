@@ -7,7 +7,7 @@ tile whose caption says why.
 
 from dataclasses import dataclass
 
-from .format import joined, number, with_unit
+from .format import joined, number
 
 # The temperature levels are measured against the card's own limit:
 # within 15 °C of it is Warm, within 5 °C is Hot, at it is Critical.

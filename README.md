@@ -113,6 +113,12 @@ Releases are built by the GitHub workflow in
 [`.github/workflows/release.yml`](.github/workflows/release.yml) from the code in this
 repository, so anyone can check what went into them.
 
+## Window sizes
+
+The layout adapts to the window: from half a laptop screen (680 pixels wide) to a wide
+monitor, tiles, cards and buttons rearrange into as many columns as fit, and nothing needs
+sideways scrolling.
+
 ## Supported distributions
 
 | Distribution | NVIDIA driver | Mesa (AMD and Intel) |
