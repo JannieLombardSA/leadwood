@@ -6,14 +6,16 @@ import logging
 from PyQt6.QtCore import QObject, QRunnable, QThreadPool, pyqtSignal
 
 from ..models.app_update import UpdateError
+from ..models.feedback import FeedbackError
 from ..services.error_log import ERRORS
 
 LOG = logging.getLogger(__name__)
 # Failures that are part of normal life, which the ViewModels explain
 # to the person themselves: no network, a file that can't be read, a
-# download refused by its checksum. They are logged as warnings. Any
+# download refused by its checksum, feedback the relay couldn't take.
+# They are logged as warnings. Any
 # other error is a fault in the app and is recorded as one.
-EXPECTED_FAILURES = (OSError, UpdateError)
+EXPECTED_FAILURES = (OSError, UpdateError, FeedbackError)
 
 
 class _Signals(QObject):

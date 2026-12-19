@@ -1,0 +1,4 @@
+{
+  "_about": "Where problem reports and suggestions are sent without a GitHub account: the address of the feedback relay (relay/feedback-relay.gs, a Google Apps Script web app, ending in /exec). Empty: the app opens GitHub in the browser instead.",
+  "relay_url": ""
+}

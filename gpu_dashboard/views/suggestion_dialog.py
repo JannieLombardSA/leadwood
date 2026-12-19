@@ -1,18 +1,17 @@
 """VIEW: the "Suggest a feature" window.
 
 One short page: a name for the idea, what it should do, and
-(optionally) how it would help. "Open on GitHub" opens the browser with
-the suggestion filled in; the person signs in and submits it there.
-Nothing is sent by the app.
+(optionally) how it would help. Send passes it to the project's GitHub
+page with no account needed (see sending.py).
 """
 
-from PyQt6.QtCore import QUrl
-from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
-    QApplication, QDialog, QHBoxLayout, QLineEdit, QPlainTextEdit,
-    QPushButton, QVBoxLayout,
+    QDialog, QHBoxLayout, QLineEdit, QPlainTextEdit, QPushButton,
+    QVBoxLayout,
 )
 
+from ..models.feedback import SUGGESTION
+from .sending import SendingMixin
 from .widgets import label, paragraph
 
 # The text boxes' heights, in lines of text.
@@ -20,8 +19,12 @@ IDEA_LINES = 6
 REASON_LINES = 3
 
 
-class SuggestionDialog(QDialog):
+class SuggestionDialog(SendingMixin, QDialog):
     """The feature suggestion window."""
+
+    KIND = SUGGESTION
+    TITLE_KEY = "suggest.window_title"
+    DONE_KEY = "suggest.done"
 
     def __init__(self, ui, vm):
         """Build the window (hidden until open_suggestion()).
@@ -54,7 +57,8 @@ class SuggestionDialog(QDialog):
             layout.addWidget(label(w.t(key)))
             layout.addWidget(box)
         how = paragraph(ui, "secondary")
-        how.setText(w.t("suggest.how"))
+        how.setText(w.t("suggest.how_direct" if vm.sender.available
+                        else "suggest.how"))
         layout.addWidget(how)
         self.missing = label("", "secondary")
         layout.addWidget(self.missing)
@@ -62,6 +66,7 @@ class SuggestionDialog(QDialog):
         self.title_box.textChanged.connect(self._on_change)
         self.idea_box.textChanged.connect(self._on_change)
         self.reason_box.textChanged.connect(self._on_change)
+        self.connect_sending()
 
     def _text_box(self, example_key, lines):
         """Make one of the larger text boxes.
@@ -90,15 +95,15 @@ class SuggestionDialog(QDialog):
         row = QHBoxLayout()
         copy = QPushButton(w.t("suggest.copy"))
         copy.setToolTip(w.t("suggest.copy_tip"))
-        copy.clicked.connect(self._copy)
+        copy.clicked.connect(self.copy_text)
         row.addWidget(copy)
         row.addStretch()
         cancel = QPushButton(w.t("report.cancel"))
         cancel.clicked.connect(self.reject)
-        self.send_button = QPushButton(w.t("report.open_github"))
+        self.send_button = QPushButton(self.send_label())
         self.send_button.setObjectName("primary")
         self.send_button.setDefault(True)
-        self.send_button.clicked.connect(self._open_github)
+        self.send_button.clicked.connect(self.send_now)
         row.addWidget(cancel)
         row.addWidget(self.send_button)
         return row
@@ -119,26 +124,6 @@ class SuggestionDialog(QDialog):
         self._vm.idea = self.idea_box.toPlainText()
         self._vm.reason = self.reason_box.toPlainText()
         missing = self._vm.missing
-        self.send_button.setEnabled(not missing)
+        self.send_button.setEnabled(not missing
+                                    and not self._vm.sender.busy)
         self.missing.setText(self._ui.words.t(missing) if missing else "")
-
-    def _copy(self):
-        """Copy the whole suggestion, for pasting anywhere."""
-        QApplication.clipboard().setText(self._vm.preview())
-        self.missing.setText(self._ui.words.t("report.copied"))
-
-    def _open_github(self):
-        """Open the filled-in issue in the browser and close the window."""
-        w = self._ui.words
-        link = self._vm.link()
-        if link is None:
-            self._copy()
-            self._ui.dialogs.inform(w.t("suggest.window_title"),
-                                    w.t("report.no_github"))
-            return
-        if not link.complete:
-            QApplication.clipboard().setText(self._vm.preview())
-        QDesktopServices.openUrl(QUrl(link.url))
-        self.accept()
-        done = "suggest.done" if link.complete else "report.done_paste"
-        self._ui.dialogs.inform(w.t("suggest.window_title"), w.t(done))

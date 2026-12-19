@@ -442,5 +442,13 @@
   "suggest.h.idea": "Wat dit moet doen",
   "suggest.h.reason": "Hoe dit sal help",
   "suggest.h.version": "Programweergawe",
-  "suggest.copy": "Kopieer voorstel"
+  "suggest.copy": "Kopieer voorstel",
+  "send.button": "Stuur",
+  "send.sending": "Stuur…",
+  "send.done": "Gestuur. Dankie. Dit is nou op die projek se openbare GitHub-bladsy, waar jy dit kan volg:\n{url}",
+  "send.failed.network": "Dit kon nie gestuur word nie: daar is geen internetverbinding nie, of die bediener het nie geantwoord nie. Niks wat jy getik het, is verlore nie; probeer oor 'n oomblik weer.",
+  "send.failed.busy": "Baie verslae het hierdie uur ingekom, so nuwes word vir 'n rukkie gekeer. Probeer later weer, of gebruik Kopieer en hou die teks.",
+  "send.failed.other": "Dit kon nie gestuur word nie. Probeer later weer, of gebruik Kopieer en hou die teks.",
+  "report.send.how_direct": "Stuur plaas hierdie verslag op die projek se openbare GitHub-bladsy. Jy het nie 'n rekening nodig nie, en niks behalwe die teks hierbo word gestuur nie. Moet niks privaats insluit nie.",
+  "suggest.how_direct": "Stuur plaas hierdie voorstel op die projek se openbare GitHub-bladsy. Jy het nie 'n rekening nodig nie, en niks behalwe wat jy hier getik het en die programweergawe word gestuur nie. Moet niks privaats insluit nie."
 }

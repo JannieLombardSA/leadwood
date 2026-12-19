@@ -1,7 +1,9 @@
 """VIEWMODEL: the "Suggest a feature" window.
 
 Holds what the person types and turns it into the text and the GitHub
-address of a feature request. The window only shows this state.
+address of a feature request. With the feedback relay set up it is sent
+with no account needed (see FeedbackViewModel). The window only shows
+this state.
 """
 
 from .. import UPDATE_REPO, __version__
@@ -9,6 +11,7 @@ from ..models.suggestion import (
     Suggestion, SuggestionHeadings, suggestion_body, suggestion_link,
     suggestion_title,
 )
+from .feedback_viewmodel import FeedbackViewModel
 
 
 class SuggestionViewModel:
@@ -21,6 +24,7 @@ class SuggestionViewModel:
         context -- the shared AppContext (for the words)
         """
         self._w = context.words
+        self.sender = FeedbackViewModel()
         self.title = ""
         self.idea = ""
         self.reason = ""
@@ -61,6 +65,22 @@ class SuggestionViewModel:
         suggestion = self.suggestion()
         return (suggestion_title(suggestion) + "\n\n"
                 + suggestion_body(suggestion, self._headings()))
+
+    def issue_title(self):
+        """Give the issue title for sending through the relay.
+
+        Returns:
+        The title.
+        """
+        return suggestion_title(self.suggestion())
+
+    def issue_body(self):
+        """Give the issue text for sending through the relay.
+
+        Returns:
+        The text.
+        """
+        return suggestion_body(self.suggestion(), self._headings())
 
     def link(self):
         """Build the address that opens the filled-in GitHub issue.

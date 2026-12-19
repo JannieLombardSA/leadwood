@@ -2,22 +2,24 @@
 
   1. Where is the problem?  Point at it, or choose from a list.
   2. What happened?         A few words, and how often.
-  3. Check and send.        The exact report, then "Open on GitHub".
+  3. Check and send.        The exact report, then Send.
 
 Back and Next move between the steps; Next only works once the step
 is filled in, and a line under the buttons says what is missing.
-Nothing is sent by the app: GitHub opens in the browser with the
-report filled in, and the person clicks Submit there.
+Send passes the report to the project's GitHub page with no account
+needed (see sending.py).
 """
 
-from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QDesktopServices, QFontDatabase
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFontDatabase
 from PyQt6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QHBoxLayout, QListWidget,
+    QCheckBox, QComboBox, QDialog, QHBoxLayout, QListWidget,
     QListWidgetItem, QPlainTextEdit, QPushButton, QStackedWidget,
     QVBoxLayout, QWidget,
 )
 
+from ..models.feedback import PROBLEM
+from .sending import SendingMixin
 from .widgets import label, paragraph
 
 STEPS = 3
@@ -30,8 +32,12 @@ MISSING = ("report.missing.where", "report.missing.what", "")
 DESCRIPTION_LINES = 6
 
 
-class ReportDialog(QDialog):
+class ReportDialog(SendingMixin, QDialog):
     """The three-step report window."""
+
+    KIND = PROBLEM
+    TITLE_KEY = "report.window_title"
+    DONE_KEY = "report.done"
 
     def __init__(self, ui, vm, picker):
         """Build the window (hidden until open_report()).
@@ -68,6 +74,7 @@ class ReportDialog(QDialog):
         layout.addLayout(self._buttons())
         picker.picked.connect(self._on_picked)
         picker.cancelled.connect(self._back_from_picking)
+        self.connect_sending()
 
     # ---- building the steps ------------------------------------------
 
@@ -163,7 +170,9 @@ class ReportDialog(QDialog):
             QFontDatabase.SystemFont.FixedFont))
         layout.addWidget(self.preview, 1)
         how = paragraph(ui, "secondary")
-        how.setText(w.t("report.send.how"))
+        how.setText(w.t("report.send.how_direct"
+                        if self._vm.sender.available
+                        else "report.send.how"))
         layout.addWidget(how)
         return step
 
@@ -177,7 +186,7 @@ class ReportDialog(QDialog):
         row = QHBoxLayout()
         self.copy_button = QPushButton(w.t("report.copy"))
         self.copy_button.setToolTip(w.t("report.copy_tip"))
-        self.copy_button.clicked.connect(self._copy)
+        self.copy_button.clicked.connect(self.copy_text)
         row.addWidget(self.copy_button)
         row.addStretch()
         cancel = QPushButton(w.t("report.cancel"))
@@ -185,6 +194,9 @@ class ReportDialog(QDialog):
         self.back_button = QPushButton(w.t("report.back"))
         self.back_button.clicked.connect(lambda: self._go(-1))
         self.next_button = QPushButton(w.t("report.next"))
+        # The mixin's name for it: on the last step it is the Send
+        # button.
+        self.send_button = self.next_button
         self.next_button.setObjectName("primary")
         self.next_button.setDefault(True)
         self.next_button.clicked.connect(self._next)
@@ -230,11 +242,11 @@ class ReportDialog(QDialog):
         self._refresh()
 
     def _next(self):
-        """Go to the next step, or open GitHub on the last one."""
+        """Go to the next step, or send on the last one."""
         if not self._vm.can_continue(self.steps.currentIndex()):
             return
         if self.steps.currentIndex() == SEND_STEP:
-            self._open_github()
+            self.send_now()
         else:
             self._go(1)
 
@@ -246,9 +258,8 @@ class ReportDialog(QDialog):
                                     steps=STEPS))
         self.back_button.setEnabled(step > 0)
         ready = self._vm.can_continue(step)
-        self.next_button.setEnabled(ready)
-        self.next_button.setText(w.t("report.open_github")
-                                 if step == SEND_STEP
+        self.next_button.setEnabled(ready and not self._vm.sender.busy)
+        self.next_button.setText(self.send_label() if step == SEND_STEP
                                  else w.t("report.next"))
         self.copy_button.setVisible(step == SEND_STEP)
         self.missing.setText("" if ready else w.t(MISSING[step]))
@@ -332,31 +343,3 @@ class ReportDialog(QDialog):
         """
         self._vm.include_log = on
         self._refresh()
-
-    # ---- sending -----------------------------------------------------
-
-    def _copy(self):
-        """Copy the whole report, for pasting anywhere."""
-        QApplication.clipboard().setText(self._vm.preview())
-        self.missing.setText(self._ui.words.t("report.copied"))
-
-    def _open_github(self):
-        """Open the filled-in issue in the browser and close the window.
-
-        If the report is too long to fit in the address, the log is
-        left out of it and the whole report is copied, so the person
-        can paste it into the issue; the closing message says so.
-        """
-        w = self._ui.words
-        link = self._vm.link()
-        if link is None:
-            self._copy()
-            self._ui.dialogs.inform(w.t("report.window_title"),
-                                    w.t("report.no_github"))
-            return
-        if not link.complete:
-            QApplication.clipboard().setText(self._vm.preview())
-        QDesktopServices.openUrl(QUrl(link.url))
-        self.accept()
-        done = "report.done" if link.complete else "report.done_paste"
-        self._ui.dialogs.inform(w.t("report.window_title"), w.t(done))

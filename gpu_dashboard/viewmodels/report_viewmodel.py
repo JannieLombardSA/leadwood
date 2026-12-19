@@ -2,8 +2,10 @@
 
 The person goes through three steps: where the problem is (pointing
 at it or choosing from a list), what happened, then a check of exactly
-what will be sent. The report opens as a filled-in GitHub issue in the
-browser; nothing is sent until the person clicks Submit there.
+what will be sent. With the feedback relay set up, Send files it as a
+GitHub issue with no account needed (see FeedbackViewModel); without
+it, the report opens as a filled-in GitHub issue in the browser and
+nothing is sent until the person submits it there.
 
 An error the app caught by itself can be attached, so the report says
 exactly which file and line went wrong.
@@ -24,6 +26,7 @@ from ..models.problem_report import (
 from ..services.error_log import ERRORS
 from ..services.log import APP_LOG_FILE, PANEL_LOG_FILE, log_dir
 from .details import display_name
+from .feedback_viewmodel import FeedbackViewModel
 
 # Which parts of the app can be reported on, and which part an error
 # in the code belongs to, are data, kept in resources/report/areas.json.
@@ -83,6 +86,7 @@ class ReportViewModel:
         self._w = context.words
         self._areas = load_areas()
         self._cards = ()          # one line per graphics card
+        self.sender = FeedbackViewModel()
         self.reset()
 
     # ---- what the dialog shows ---------------------------------------
@@ -218,6 +222,23 @@ class ReportViewModel:
         report = self.report()
         return (report_title(report) + "\n\n"
                 + report_body(report, self._headings()))
+
+    def issue_title(self):
+        """Give the issue title for sending through the relay.
+
+        Returns:
+        The title.
+        """
+        return report_title(self.report())
+
+    def issue_body(self):
+        """Give the issue text for sending through the relay.
+
+        Returns:
+        The whole text, log included when chosen (the relay has no
+        address-length limit).
+        """
+        return report_body(self.report(), self._headings())
 
     def link(self):
         """Build the address that opens the filled-in GitHub issue.

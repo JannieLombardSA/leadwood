@@ -442,5 +442,13 @@
   "suggest.h.idea": "What it should do",
   "suggest.h.reason": "How it would help",
   "suggest.h.version": "App version",
-  "suggest.copy": "Copy suggestion"
+  "suggest.copy": "Copy suggestion",
+  "send.button": "Send",
+  "send.sending": "Sending…",
+  "send.done": "Sent. Thank you. It is now on the project's public GitHub page, where you can follow it:\n{url}",
+  "send.failed.network": "It could not be sent: there is no internet connection, or the server didn't answer. Nothing you typed is lost; try again in a moment.",
+  "send.failed.busy": "A lot of reports have come in this hour, so new ones are paused for a while. Try again later, or use Copy and keep the text.",
+  "send.failed.other": "It could not be sent. Try again later, or use Copy and keep the text.",
+  "report.send.how_direct": "Send puts this report on the project's public GitHub page as an issue. You don't need an account, and nothing is sent except the text above. Don't include anything private.",
+  "suggest.how_direct": "Send puts this suggestion on the project's public GitHub page as an issue. You don't need an account, and nothing is sent except what you typed here and the app version. Don't include anything private."
 }
