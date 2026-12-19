@@ -539,6 +539,7 @@ class SettingsPage(QWidget):
     # Asked of the main window, which owns the report window and the
     # release-notes box.
     reportRequested = pyqtSignal()
+    suggestionRequested = pyqtSignal()
     whatsNewRequested = pyqtSignal()
 
     def __init__(self, ui, vms):
@@ -729,8 +730,8 @@ class SettingsPage(QWidget):
         return card
 
     def _help_buttons(self):
-        """Build the About card's buttons: report a problem, release
-        notes, and the log folder.
+        """Build the About card's buttons: report a problem, suggest a
+        feature, release notes, and the log folder.
 
         Returns:
         Their layout.
@@ -746,7 +747,9 @@ class SettingsPage(QWidget):
         notes.clicked.connect(self.whatsNewRequested)
         report = QPushButton(w.t("report.button"))
         report.clicked.connect(self.reportRequested)
-        for button in (logs, notes, report):
+        suggest = QPushButton(w.t("suggest.button"))
+        suggest.clicked.connect(self.suggestionRequested)
+        for button in (logs, notes, report, suggest):
             row.addWidget(button)
         return row
 

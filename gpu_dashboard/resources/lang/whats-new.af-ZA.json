@@ -1,5 +1,8 @@
 {
   "_about": "Kort vrystellingsnotas wat een keer na 'n bywerking in die program gewys word, nuutste weergawe eerste. Dieselfde weergawes as whats-new.en-GB.json.",
+  "0.3.6": [
+    "Stel 'n funksie voor: beskryf 'n idee en stuur dit as 'n funksieversoek op GitHub na die ontwikkelaar. In die kantbalk en onder Instellings en meer."
+  ],
   "0.3.5": [
     "GPU Dashboard is nou ook in Afrikaans beskikbaar. Kies die taal onder Instellings en meer.",
     "Getalle word nou volgens die taal geskryf, byvoorbeeld 1 785,5 in Afrikaans."

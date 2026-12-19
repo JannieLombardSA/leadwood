@@ -27,6 +27,7 @@ from .viewmodels.context import AppContext
 from .viewmodels.dashboard_viewmodel import DashboardViewModel
 from .viewmodels.driver_viewmodel import DriverViewModel
 from .viewmodels.language_viewmodel import LanguageViewModel
+from .viewmodels.suggestion_viewmodel import SuggestionViewModel
 from .viewmodels.panel_viewmodel import PanelViewModel
 from .viewmodels.report_viewmodel import ReportViewModel
 from .views.main_window import ICON_FILE, MainWindow
@@ -48,6 +49,7 @@ class ViewModels:
     panel: PanelViewModel           # the panel widget setting
     report: ReportViewModel         # "Report a problem"
     language: LanguageViewModel     # the Language choice
+    suggestion: SuggestionViewModel  # "Suggest a feature"
 
 
 def build_view_models(context):
@@ -66,7 +68,8 @@ def build_view_models(context):
         AppUpdateViewModel(context),
         PanelViewModel(context),
         ReportViewModel(context),
-        LanguageViewModel(context))
+        LanguageViewModel(context),
+        SuggestionViewModel(context))
 
 
 def refresh_menu(words):

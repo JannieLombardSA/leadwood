@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6
+
+- **Suggest a feature**: give an idea a name, say what it should do and (optionally) how it
+  would help, and open it as a feature request on GitHub with everything filled in. In the
+  sidebar under "Report a problem", and under Settings and about. English and Afrikaans.
+
 ## 0.3.5
 
 - **Afrikaans**: the whole app, its messages and its release notes are now also in

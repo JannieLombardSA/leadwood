@@ -19,6 +19,7 @@ from .pages import (
 from ..services.error_log import ERRORS
 from .area_picker import AreaPicker
 from .report_dialog import ReportDialog
+from .suggestion_dialog import SuggestionDialog
 from .tray import TrayIcon
 from .widgets import Banner, Card, CardSelector, label, mark_area, paragraph
 
@@ -40,6 +41,8 @@ DRIVER_PAGE = 3
 SETTINGS_PAGE = 4
 # Icons for the sidebar's "Report a problem" button, tried in order.
 REPORT_ICONS = ("tools-report-bug", "dialog-warning")
+# Icons for the sidebar's "Suggest a feature" button, tried in order.
+SUGGEST_ICONS = ("help-hint", "dialog-information")
 # Opens "Report a problem" from anywhere in the window.
 REPORT_SHORTCUT = "Ctrl+Shift+R"
 CARD_PAGES = 3          # Overview, Details and Programs need a card
@@ -82,6 +85,7 @@ class MainWindow(QMainWindow):
         # Made before the sidebar, whose button opens the report.
         self.picker = AreaPicker(ui, self)
         self.report = ReportDialog(ui, vms.report, self.picker)
+        self.suggestion = SuggestionDialog(ui, vms.suggestion)
         theme = ui.theme
         self.setWindowTitle(ui.words.t("app.name"))
         if ICON_FILE.exists():
@@ -131,6 +135,12 @@ class MainWindow(QMainWindow):
                                           keys=REPORT_SHORTCUT))
         self.report_button.clicked.connect(self.report.open_report)
         layout.addWidget(self.report_button)
+        self.suggest_button = QPushButton(theme_icon(SUGGEST_ICONS),
+                                          w.t("suggest.button"))
+        self.suggest_button.setToolTip(w.t("suggest.button_tip"))
+        self.suggest_button.clicked.connect(
+            self.suggestion.open_suggestion)
+        layout.addWidget(self.suggest_button)
         layout.addWidget(label(w.t("app.version",
                                    version=self._vms.updates.version),
                                "secondary"))
@@ -275,6 +285,8 @@ class MainWindow(QMainWindow):
             lambda: self.report.open_report(True))
         self.whats_new_banner.clicked.connect(self.show_whats_new)
         self.settings.reportRequested.connect(self.report.open_report)
+        self.settings.suggestionRequested.connect(
+            self.suggestion.open_suggestion)
         self.settings.whatsNewRequested.connect(self.show_whats_new)
         vms.panel.trayChanged.connect(self._show_tray)
         vms.panel.readingChanged.connect(self.tray.show_reading)
