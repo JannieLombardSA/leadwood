@@ -1,5 +1,6 @@
-"""VIEW: the five pages in the sidebar. Each page only shows ViewModel
-state and passes clicks back; no hardware or driver logic lives here."""
+"""VIEW: the pages in the sidebar (the CPU & RAM page has its own file,
+system_page.py). Each page only shows ViewModel state and passes clicks
+back; no hardware or driver logic lives here."""
 
 from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
@@ -14,6 +15,7 @@ from PyQt6.QtWidgets import (
 from .. import LACT_URL
 from ..services.settings import MAX_REFRESH, MIN_REFRESH
 from .panel_card import PanelCard
+from .power_card import PowerCard
 from .widgets import (
     Card, StatTile, StatusIcon, label, link_label, mark_area, paragraph,
     value_label,
@@ -150,7 +152,11 @@ class FormRows:
 # ---------------------------------------------------------- Overview ---
 
 class OverviewPage(QWidget):
-    """Six live tiles, the performance line and the overclocking tip."""
+    """Six live tiles, the performance line, a one-line processor and
+    memory summary, and the overclocking tip."""
+
+    # The person asked to open the CPU & RAM page.
+    systemRequested = pyqtSignal()
 
     def __init__(self, ui):
         """Build the page.
@@ -177,8 +183,32 @@ class OverviewPage(QWidget):
         self.performance_text = paragraph(ui)
         self.performance.body.addWidget(self.performance_text)
         layout.addWidget(self.performance)
+        layout.addWidget(self._summary_card(ui))
         layout.addWidget(self._overclocking_card(ui))
         layout.addStretch()
+
+    def _summary_card(self, ui):
+        """Make the processor and memory summary line.
+
+        Arguments:
+        ui -- the UiContext
+
+        Returns:
+        The Card, with a button to the CPU & RAM page.
+        """
+        w = ui.words
+        card = Card(ui)
+        mark_area(card, "area.cpu")
+        card.body.addWidget(label(w.t("summary.title"), "sectionTitle"))
+        row = QHBoxLayout()
+        self.summary = paragraph(ui)
+        row.addWidget(self.summary)
+        row.addStretch()
+        button = QPushButton(w.t("summary.open"))
+        button.clicked.connect(self.systemRequested)
+        row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+        card.body.addLayout(row)
+        return card
 
     @staticmethod
     def _overclocking_card(ui):
@@ -219,6 +249,14 @@ class OverviewPage(QWidget):
             widget.show_tile(tile)
         self.performance_text.setText(state.performance)
         self.performance.setVisible(bool(state.performance))
+
+    def show_system(self, state):
+        """Show the processor and memory summary of a SystemState.
+
+        Arguments:
+        state -- the SystemState
+        """
+        self.summary.setText(state.summary)
 
 
 # ----------------------------------------------------------- Details ---
@@ -561,13 +599,14 @@ class SettingsPage(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrolling(content))
-        settings = self._settings_card(vms.dashboard)
+        settings = self._settings_card(vms)
         mark_area(settings, "area.settings")
         layout.addWidget(settings)
         self.panel_card = PanelCard(ui, vms.panel)
         mark_area(self.panel_card, "area.panel")
         vms.panel.cardsChanged.connect(self.panel_card.show_cards)
         layout.addWidget(self.panel_card)
+        layout.addWidget(PowerCard(ui, vms.power))
         updates_card = self._updates_card()
         mark_area(updates_card, "area.app_update")
         layout.addWidget(updates_card)
@@ -577,17 +616,20 @@ class SettingsPage(QWidget):
         layout.addStretch()
         updates.stateChanged.connect(self.show_state)
 
-    def _settings_card(self, dashboard):
+    def _settings_card(self, vms):
         """Build the Settings card.
 
         Arguments:
-        dashboard -- the DashboardViewModel (live figures, refresh)
+        vms -- the ViewModels (the dashboard's live figures and
+               refresh rate; the refresh rate goes to the CPU & RAM
+               page too)
 
         Returns:
         The Card.
         """
         ui = self._ui
         w = ui.words
+        dashboard = vms.dashboard
         card = Card(ui)
         card.body.addWidget(label(w.t("settings.title"), "sectionTitle"))
         live = QCheckBox(w.t("settings.live"))
@@ -604,6 +646,7 @@ class SettingsPage(QWidget):
         refresh.setSuffix(w.t("settings.refresh_suffix"))
         refresh.setValue(dashboard.refresh_seconds)
         refresh.valueChanged.connect(dashboard.set_refresh_seconds)
+        refresh.valueChanged.connect(vms.system.set_refresh_seconds)
         row.addWidget(refresh)
         row.addStretch()
         card.body.addLayout(row)

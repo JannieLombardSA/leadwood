@@ -1,10 +1,16 @@
 """VIEW: the Panel widget card on the Settings page."""
 
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QHBoxLayout,
+    QCheckBox, QComboBox, QGridLayout, QHBoxLayout,
 )
 
+from ..models.panel import SYSTEM_FIGURES
 from .widgets import Card, label, paragraph
+
+# The figure boxes, in two groups: (words key of the group, which
+# figures belong to it).
+FIGURE_GROUPS = (("panel_settings.group_gpu", False),
+                 ("panel_settings.group_system", True))
 
 
 class PanelCard(Card):
@@ -46,17 +52,28 @@ class PanelCard(Card):
         layout = self.body
         self._options.append(label(w.t("panel_settings.figures")))
         layout.addWidget(self._options[-1])
-        row = QHBoxLayout()
-        row.setSpacing(ui.theme.size("gap"))
-        for key, title, chosen in self._panel.figure_choices():
-            box = QCheckBox(title)
-            box.setChecked(chosen)
-            box.toggled.connect(
-                lambda on, k=key: self._panel.set_figure(k, on))
-            row.addWidget(box)
-            self._options.append(box)
-        row.addStretch()
-        layout.addLayout(row)
+        # One row per group, so nine boxes don't run off a laptop
+        # screen: graphics card figures, then processor and memory.
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(ui.theme.size("gap"))
+        choices = self._panel.figure_choices()
+        for row, (group_key, system) in enumerate(FIGURE_GROUPS):
+            group = label(w.t(group_key), "secondary")
+            grid.addWidget(group, row, 0)
+            self._options.append(group)
+            column = 1
+            for key, title, chosen in choices:
+                if (key in SYSTEM_FIGURES) != system:
+                    continue
+                box = QCheckBox(title)
+                box.setChecked(chosen)
+                box.toggled.connect(
+                    lambda on, k=key: self._panel.set_figure(k, on))
+                grid.addWidget(box, row, column)
+                self._options.append(box)
+                column += 1
+        grid.setColumnStretch(grid.columnCount(), 1)
+        layout.addLayout(grid)
         card_row = QHBoxLayout()
         card_label = label(w.t("panel_settings.card"))
         card_row.addWidget(card_label)

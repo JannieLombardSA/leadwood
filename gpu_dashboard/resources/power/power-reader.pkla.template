@@ -1,0 +1,7 @@
+; Written by GPU Dashboard because @USER@ chose "Don't ask for my
+; password again" for the processor power reader. Older polkit
+; versions read this file; newer ones read the .rules file instead.
+[GPU Dashboard power reader]
+Identity=unix-user:@USER@
+Action=io.github.jannielombardsa.power-reader
+ResultActive=yes

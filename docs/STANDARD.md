@@ -85,6 +85,6 @@ def read_number(path, scale=1.0):
 | Never colour alone | every status has an icon and a word |
 | Explain missing data | a tile the card can't report says why |
 | Feedback for anything longer than a moment | progress bars and live logs for updates |
-| Keyboard use | Ctrl+1 to Ctrl+5 open the pages, F5 refreshes, Ctrl+Q quits |
+| Keyboard use | Ctrl+1 to Ctrl+6 open the pages, F5 refreshes, Ctrl+Q quits |
 | Numbers easy to compare | numbers in tables are right-aligned |
 | Follow the desktop | uses the system's light or dark palette and fonts; the Plasma widget uses Plasma's theme colours |

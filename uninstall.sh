@@ -8,6 +8,14 @@ if command -v kpackagetool6 >/dev/null 2>&1; then
         >/dev/null 2>&1 || true
     kpackagetool6 -t Plasma/Applet -r "$WIDGET" >/dev/null 2>&1 || true
 fi
+# The processor power reader is the only part installed outside your home
+# folder (it runs as root). If it was set up, remove it and its permission
+# first; your desktop asks for your password.
+if [ -e /usr/local/libexec/jannielombardsa/power-reader ]; then
+    SETUP="$HOME/.local/share/gpu-dashboard/gpu_dashboard/resources/power/power-setup"
+    [ -x "$SETUP" ] || SETUP="$(dirname "$0")/gpu_dashboard/resources/power/power-setup"
+    pkexec "$SETUP" remove || echo "The power reader was left in place (password not given)."
+fi
 rm -rf "$HOME/.local/share/gpu-dashboard"
 rm -f "$HOME/.local/share/applications/gpu-dashboard.desktop"
 rm -f "$HOME/.local/share/icons/hicolor/scalable/apps/gpu-dashboard.svg"

@@ -165,3 +165,25 @@ class Settings:
         on -- True to start at login
         """
         self._store.setValue("panel_login", on)
+
+    @property
+    def power_never_ask(self):
+        """Tell whether the person chose "don't ask for my password
+        again" for the processor power reader.
+
+        The rule itself lives in a root-only folder the app can't
+        read, so the choice is remembered here as well.
+
+        Returns:
+        True or False (the default).
+        """
+        return self._flag("power_never_ask", False)
+
+    @power_never_ask.setter
+    def power_never_ask(self, on):
+        """Remember the "don't ask again" choice.
+
+        Arguments:
+        on -- True when the rule was installed
+        """
+        self._store.setValue("power_never_ask", on)

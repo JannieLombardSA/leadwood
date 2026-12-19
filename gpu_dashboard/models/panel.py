@@ -11,8 +11,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-# The figures the panel can show, in the order they appear on it.
-PANEL_FIGURES = ("temp", "util", "memory", "power", "clock", "fan")
+# The figures the panel can show, in the order they appear on it: the
+# graphics card's, then the processor's and memory's.
+GPU_FIGURES = ("temp", "util", "memory", "power", "clock", "fan")
+SYSTEM_FIGURES = ("cpu_temp", "cpu_load", "ram")
+PANEL_FIGURES = GPU_FIGURES + SYSTEM_FIGURES
 # What a new panel widget shows until the person chooses.
 DEFAULT_FIGURES = ("temp", "util")
 # The choices are kept in a small JSON file (not Qt's settings file) so

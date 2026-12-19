@@ -2,8 +2,9 @@
 
 A free, open-source Linux app that shows how your graphics card is doing and keeps its
 driver up to date. It works with **NVIDIA, AMD and Intel** graphics and finds your cards by
-itself, including laptops with two graphics chips. It can also show the figures you choose
-on your panel. You never need the terminal.
+itself, including laptops with two graphics chips. It also shows your **processor (CPU) and
+memory (RAM)**, so one app covers the lot, and can show the figures you choose on your
+panel. You never need the terminal.
 
 ![Overview](docs/overview-light.png)
 
@@ -25,6 +26,21 @@ A plain-English line says if anything is holding the GPU back.
 
 **Programs**: which programs use the graphics card and how much memory each takes (NVIDIA).
 
+**CPU & RAM**: live tiles with history graphs for processor temperature (with the same
+Normal / Warm / Hot / Critical word), load, clock speed and power draw, and for memory and
+swap use; a bar per core; and the busiest programs by processor and by memory (a program's
+processes are added together, so a web browser shows once). The Overview has a one-line
+summary of it.
+
+*Processor power draw* needs an administrator password, because Linux has kept the
+processor's energy counter locked since 2020 (reading it very quickly can leak secrets, an
+attack called Platypus). The app explains this before asking, then uses a tiny separate
+reader that only reports the average every few seconds, far too slowly for that attack. It
+asks your password once per session, or never again if you tick **Don't ask for my password
+again**. That choice lets only your account start that one reader without a password;
+nothing else is unlocked, and the counter itself stays locked. Change it or remove the
+reader under **Settings and about**.
+
 **Driver**: one section per driver your computer uses.
 
 - *NVIDIA*: checks for a newer driver at start and updates it with one click.
@@ -33,7 +49,9 @@ A plain-English line says if anything is holding the GPU back.
   Mesa with one click, from your distribution's own repositories.
 
 **Panel widget**: switch it on under **Settings and about** and choose which figures to
-show (temperature, load, memory, power, clock, fan) and for which card.
+show: the graphics card's (temperature, load, memory, power, clock, fan, for the card you
+choose) and the processor's and memory's (CPU temperature, CPU load, RAM), for example
+`46 °C · 37 % · CPU 52 °C · RAM 7.2 GiB`.
 
 - *KDE Plasma* (Kubuntu, CachyOS KDE): a small widget on your panel shows the figures as
   text, for example `46 °C · 37 %`. Click it to open the app.
@@ -107,7 +125,14 @@ repository, so anyone can check what went into them.
 
 ## Privacy
 
-The app reads your hardware locally. It only uses the network for two things:
+The app reads your hardware locally, as your own user. The only part that ever runs as
+root is the optional processor power reader described above: it is installed, after your
+password, as `/usr/local/libexec/jannielombardsa/power-reader` (root-owned, so nothing can
+change it) with its permission in `/usr/share/polkit-1/actions/`, and, only if you chose
+"don't ask again", a rule for your account in `/etc/polkit-1/rules.d/`. It reads one
+counter and prints one number every few seconds. `uninstall.sh` removes it.
+
+It only uses the network for two things:
 
 - the optional start-up check for a new app version (to api.github.com), which sends
   nothing about you or your computer; switch it off under **Settings and about**;
@@ -125,6 +150,9 @@ gpu_dashboard/
 │   ├── gpu.py, gpu_types.py   finds every card (lspci) and reads it
 │   ├── vendors/               nvidia.py (nvidia-smi), amd.py and intel.py (/sys)
 │   ├── driver_backends.py     one class per distro and driver: check, source, update
+│   ├── cpu.py                 processor (/proc/stat, cpufreq, hwmon) and memory (/proc/meminfo)
+│   ├── processes.py           the busiest programs (/proc/<pid>), added up per program
+│   ├── cpu_power.py           where the root power reader lives and how to run it
 │   ├── app_update.py          GitHub releases: check, download, verify, swap in
 │   ├── problem_report.py      a problem report's text and GitHub address
 │   ├── suggestion.py          a feature suggestion's text and GitHub address
@@ -139,6 +167,7 @@ gpu_dashboard/
 │   ├── lang/en-GB.json        every word the app shows (one file per language; af-ZA.json)
 │   ├── lang/whats-new.*.json  the short release notes shown after an update
 │   ├── feedback/feedback.json the relay's address (empty: open GitHub in the browser)
+│   ├── power/                 the root power reader, its one-time setup and polkit files
 │   ├── report/areas.json      the parts of the app a problem can be reported on
 │   ├── style/                 tokens.json + app.qss (every colour and size, one place)
 │   └── plasmoid/              the KDE Plasma panel widget (QML)

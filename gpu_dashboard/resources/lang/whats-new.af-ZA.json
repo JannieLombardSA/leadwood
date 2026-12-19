@@ -1,5 +1,9 @@
 {
   "_about": "Kort vrystellingsnotas wat een keer na 'n bywerking in die program gewys word, nuutste weergawe eerste. Dieselfde weergawes as whats-new.en-GB.json.",
+  "0.4.0": [
+    "Nuwe Verwerker en geheue-bladsy: verwerkertemperatuur, -las, -klokspoed en -kragverbruik, werkgeheue en ruilspasie, elke kern se las, en die besigste programme. Oorsig wys 'n opsomming, en die paneelwidget kan ook die verwerker en werkgeheue wys.",
+    "Die verwerker se kragverbruik het jou wagwoord nodig; die program verduidelik eers hoekom, en jy kan kies om nooit weer gevra te word nie."
+  ],
   "0.3.7": [
     "Meld 'n probleem aan en Stel 'n funksie voor stuur nou met een klik. Jy het nie meer 'n GitHub-rekening nodig nie."
   ],

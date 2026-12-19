@@ -11,7 +11,7 @@ from gpu_dashboard.models.panel import (
 from gpu_dashboard.models.plasma_widget import (
     TEMPLATE, WIDGET_ID, PlasmaWidget, WidgetCommands, fill_template,
 )
-from gpu_dashboard.viewmodels.panel_text import panel_reading
+from gpu_dashboard.viewmodels.panel_text import PanelSources, panel_reading
 from tests.fixtures import FakeRunner, ok
 from tests.test_viewmodels import WORDS, card
 
@@ -42,7 +42,7 @@ class PanelReadingTest(unittest.TestCase):
     def test_chosen_figures_in_order(self):
         """Only the chosen figures appear, in the panel's order."""
         gpu = card(temp=46, util_gpu=37, power=12.3)
-        reading = panel_reading(WORDS, [gpu],
+        reading = panel_reading(WORDS, PanelSources((gpu,)),
                                 PanelConfig(("temp", "util"), ""))
         self.assertEqual(reading.text, "46 °C · 37 %")
         self.assertEqual(reading.level, "good")
@@ -50,14 +50,15 @@ class PanelReadingTest(unittest.TestCase):
 
     def test_figure_the_card_lacks_is_left_off_the_panel(self):
         """A figure the card can't report shows as a dash only on hover."""
-        reading = panel_reading(WORDS, [card(temp=50, fan=None)],
+        gpu = card(temp=50, fan=None)
+        reading = panel_reading(WORDS, PanelSources((gpu,)),
                                 PanelConfig(("temp", "fan"), ""))
         self.assertEqual(reading.text, "50 °C")
         self.assertIn("Fan: –", reading.tooltip)
 
     def test_no_card(self):
         """No card gives a plain sentence, not an error."""
-        reading = panel_reading(WORDS, [], PanelConfig())
+        reading = panel_reading(WORDS, PanelSources(), PanelConfig())
         self.assertEqual(reading.text, WORDS.t("panel.no_card"))
 
 

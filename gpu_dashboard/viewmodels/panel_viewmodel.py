@@ -15,7 +15,7 @@ from ..models.panel import (PANEL_FIGURES, PanelConfig, is_plasma,
 from ..models.plasma_widget import PlasmaWidget, WidgetCommands
 from .details import display_name
 from .jobs import Background
-from .panel_text import panel_reading
+from .panel_text import PanelSources, panel_reading
 
 LOG = logging.getLogger(__name__)
 MS_PER_SECOND = 1000
@@ -24,7 +24,9 @@ MS_PER_SECOND = 1000
 FIGURE_WORDS = (("temp", "tile.temp.title"), ("util", "tile.load.title"),
                 ("memory", "tile.memory.title"),
                 ("power", "tile.power.title"),
-                ("clock", "tile.clock.title"), ("fan", "tile.fan.title"))
+                ("clock", "tile.clock.title"), ("fan", "tile.fan.title"),
+                ("cpu_temp", "cpu.temp.title"),
+                ("cpu_load", "cpu.load.title"), ("ram", "ram.title"))
 
 
 class PanelViewModel(QObject):
@@ -49,6 +51,7 @@ class PanelViewModel(QObject):
         self._jobs = Background()
         self.plasma = is_plasma()
         self.config = load_config()
+        self._system = None     # the latest SystemSnapshot
 
     @property
     def enabled(self):
@@ -148,6 +151,14 @@ class PanelViewModel(QObject):
         self._ctx.settings.panel_login = on
         set_autostart(self._w.t("app.name"), on)
 
+    def take_system(self, snapshot):
+        """Keep the latest processor and memory reading for the tray.
+
+        Arguments:
+        snapshot -- the SystemSnapshot
+        """
+        self._system = snapshot
+
     def take_cards(self, gpus):
         """Pass the latest reading to the Settings card and tray icon.
 
@@ -161,7 +172,9 @@ class PanelViewModel(QObject):
                                      for g in gpus))
         if self.enabled and not self.plasma:
             self.readingChanged.emit(
-                panel_reading(self._w, gpus, self.config))
+                panel_reading(self._w, PanelSources(tuple(gpus),
+                                                    self._system),
+                              self.config))
 
     def _save(self, config):
         """Keep and save new panel choices.

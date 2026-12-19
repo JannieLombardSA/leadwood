@@ -27,6 +27,8 @@ from .viewmodels.context import AppContext
 from .viewmodels.dashboard_viewmodel import DashboardViewModel
 from .viewmodels.driver_viewmodel import DriverViewModel
 from .viewmodels.language_viewmodel import LanguageViewModel
+from .viewmodels.power_viewmodel import PowerViewModel
+from .viewmodels.system_viewmodel import SystemViewModel
 from .viewmodels.suggestion_viewmodel import SuggestionViewModel
 from .viewmodels.panel_viewmodel import PanelViewModel
 from .viewmodels.report_viewmodel import ReportViewModel
@@ -50,6 +52,8 @@ class ViewModels:
     report: ReportViewModel         # "Report a problem"
     language: LanguageViewModel     # the Language choice
     suggestion: SuggestionViewModel  # "Suggest a feature"
+    power: PowerViewModel           # the processor power figure
+    system: SystemViewModel         # the CPU & RAM page
 
 
 def build_view_models(context):
@@ -61,6 +65,7 @@ def build_view_models(context):
     Returns:
     The ViewModels.
     """
+    power = PowerViewModel(context)
     return ViewModels(
         DashboardViewModel(context),
         [DriverViewModel(context, context.backends[kind])
@@ -69,7 +74,8 @@ def build_view_models(context):
         PanelViewModel(context),
         ReportViewModel(context),
         LanguageViewModel(context),
-        SuggestionViewModel(context))
+        SuggestionViewModel(context),
+        power, SystemViewModel(context, power))
 
 
 def refresh_menu(words):
@@ -139,6 +145,7 @@ def main():
         window.show()
     window.offer_whats_new()
     vms.dashboard.start()
+    vms.system.start()
     vms.updates.start()
     # Runs until the app quits: Qt waits for clicks, timers and
     # readings, and calls the connected functions.

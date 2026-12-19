@@ -1,5 +1,9 @@
 {
   "_about": "Short release notes shown inside the app once after an update, newest version first. One entry per version: a list of short lines in plain words for people, not developers. Add the new version's entry before every release; a translation is a copy of this file with the same versions.",
+  "0.4.0": [
+    "New CPU & RAM page: processor temperature, load, clock speed and power draw, memory and swap, each core's load, and the busiest programs. The Overview shows a summary, and the panel widget can show CPU and RAM too.",
+    "Processor power draw needs your password; the app explains why first, and you can choose never to be asked again."
+  ],
   "0.3.7": [
     "Report a problem and Suggest a feature now send with one click. You no longer need a GitHub account."
   ],

@@ -1,6 +1,6 @@
 """VIEW: the main window: sidebar, header and banners around the pages.
 
-Keyboard: Ctrl+1 to Ctrl+5 open the pages, F5 refreshes, Ctrl+Q quits.
+Keyboard: Ctrl+1 to Ctrl+6 open the pages, F5 refreshes, Ctrl+Q quits.
 """
 
 from pathlib import Path
@@ -16,6 +16,8 @@ from PyQt6.QtWidgets import (
 from .pages import (
     DetailsPage, DriverPage, OverviewPage, ProgramsPage, SettingsPage,
 )
+from .power_dialog import ask_power_permission
+from .system_page import SystemPage
 from ..services.error_log import ERRORS
 from .area_picker import AreaPicker
 from .report_dialog import ReportDialog
@@ -33,12 +35,14 @@ NAV = (
      "Ctrl+1"),
     ("nav.details", ("documentinfo", "dialog-information"), "Ctrl+2"),
     ("nav.programs", ("view-process-system", "system-run"), "Ctrl+3"),
-    ("nav.driver", ("system-software-update", "update-none"), "Ctrl+4"),
-    ("nav.settings", ("configure", "preferences-system"), "Ctrl+5"),
+    ("nav.system", ("cpu", "utilities-system-monitor"), "Ctrl+4"),
+    ("nav.driver", ("system-software-update", "update-none"), "Ctrl+5"),
+    ("nav.settings", ("configure", "preferences-system"), "Ctrl+6"),
 )
-# Page positions, for the banners that jump to a page.
-DRIVER_PAGE = 3
-SETTINGS_PAGE = 4
+# Page positions, for the banners and buttons that jump to a page.
+SYSTEM_PAGE = 3
+DRIVER_PAGE = 4
+SETTINGS_PAGE = 5
 # Icons for the sidebar's "Report a problem" button, tried in order.
 REPORT_ICONS = ("tools-report-bug", "dialog-warning")
 # Icons for the sidebar's "Suggest a feature" button, tried in order.
@@ -79,6 +83,9 @@ class MainWindow(QMainWindow):
         self._ui = ui
         self._vms = vms
         self._has_cards = False   # a graphics card was found
+        self._card_state = None   # the latest DashboardState
+        self._card_read = False   # the cards have been read once
+        self._system_state = None  # the latest SystemState
         self._banners = {}        # {driver ViewModel: its banner text}
         # Question boxes open centred on this window.
         ui.dialogs.parent = self
@@ -163,8 +170,9 @@ class MainWindow(QMainWindow):
         self.overview = OverviewPage(ui)
         self.details = DetailsPage(ui, self._vms.dashboard)
         self.programs = ProgramsPage(ui)
+        self.system = SystemPage(ui)
         self.settings = SettingsPage(ui, self._vms)
-        pages = (self.overview, self.details, self.programs,
+        pages = (self.overview, self.details, self.programs, self.system,
                  DriverPage(ui, self._vms.drivers),
                  self.settings)
         for page in pages:
@@ -288,6 +296,11 @@ class MainWindow(QMainWindow):
         self.settings.suggestionRequested.connect(
             self.suggestion.open_suggestion)
         self.settings.whatsNewRequested.connect(self.show_whats_new)
+        vms.system.stateChanged.connect(self._show_system)
+        vms.system.snapshotTaken.connect(vms.panel.take_system)
+        self.system.powerRequested.connect(self._ask_power)
+        self.overview.systemRequested.connect(
+            lambda: self.nav.setCurrentRow(SYSTEM_PAGE))
         vms.panel.trayChanged.connect(self._show_tray)
         vms.panel.readingChanged.connect(self.tray.show_reading)
 
@@ -330,6 +343,52 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentIndex(row)
         else:
             self.stack.setCurrentWidget(self.empty)
+        self._show_header()
+
+    def _show_header(self):
+        """Fill the header for the page that is open.
+
+        The CPU & RAM page names the processor; every other page names
+        the chosen graphics card and offers the card selector.
+        """
+        on_system = self.nav.currentRow() == SYSTEM_PAGE
+        state = self._card_state
+        # The selector is for graphics cards: only with two or more,
+        # and never on the CPU & RAM page.
+        self.selector.setVisible(not on_system and state is not None
+                                 and len(state.choices) > 1)
+        if on_system and self._system_state is not None:
+            self.title.setText(self._system_state.title)
+            self.subtitle.setText(self._system_state.subtitle)
+            self._set_badges(())
+            return
+        if state is None:
+            self.title.setText(self._ui.words.t(
+                "empty.title" if self._card_read else "header.looking"))
+            self.subtitle.setText("")
+            self._set_badges(())
+            return
+        self.title.setText(state.header.title)
+        self.subtitle.setText(state.header.subtitle)
+        self._set_badges(state.header.badges)
+
+    def _show_system(self, state):
+        """Show a new SystemState on the CPU & RAM page and Overview.
+
+        Arguments:
+        state -- the SystemState
+        """
+        self._system_state = state
+        self.system.show_state(state)
+        self.overview.show_system(state)
+        if self.nav.currentRow() == SYSTEM_PAGE:
+            self._show_header()
+
+    def _ask_power(self):
+        """Explain the power password, then start the power figure."""
+        choice = ask_power_permission(self._ui, self._vms.power.never_ask)
+        if choice is not None:
+            self._vms.system.show_power(choice)
 
     def _show_dashboard(self, state):
         """Show a new DashboardState on the header and card pages.
@@ -338,16 +397,13 @@ class MainWindow(QMainWindow):
         state -- the DashboardState, or None when no card was found
         """
         self._has_cards = state is not None
+        self._card_read = True
+        self._card_state = state
         if state is None:
-            self.title.setText(self._ui.words.t("empty.title"))
-            self.subtitle.setText("")
-            self._set_badges(())
             self._go(self.nav.currentRow())
             return
-        self.title.setText(state.header.title)
-        self.subtitle.setText(state.header.subtitle)
-        self._set_badges(state.header.badges)
         self.selector.show_choices(state.choices, state.selected)
+        self._show_header()
         if self.stack.currentWidget() is self.empty:
             self._go(self.nav.currentRow())
         self.overview.show_state(state)

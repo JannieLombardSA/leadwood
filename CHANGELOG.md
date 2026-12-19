@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- **CPU & RAM**: a new page with processor temperature, load, clock speed and power draw,
+  memory and swap use, a bar per core, and the busiest programs by processor and by memory.
+  The Overview gets a one-line summary, and the panel widget and tray can show CPU
+  temperature, CPU load and RAM. (Suggested by users in issues #2 and #3.)
+- **Processor power draw** asks for your password at most once per session, after
+  explaining why; or never, if you tick "Don't ask for my password again" (explained in the
+  window). Only a tiny root reader is unlocked, never the counter itself. It can be changed
+  or removed under Settings and about, and `uninstall.sh` removes it.
+
 ## 0.3.7
 
 - **No GitHub account needed**: Report a problem and Suggest a feature can send straight to
